@@ -145,6 +145,15 @@ textarea{min-height:300px;font:12px/1.5 ui-monospace,"JetBrains Mono",Menlo,Cons
 .rcard .ck{font-size:11px;color:var(--dim);padding:1px 8px 7px}
 #dragcover{position:absolute;inset:10px;border:2px dashed var(--red);border-radius:14px;background:rgba(227,36,27,.08);display:none;align-items:center;justify-content:center;font:600 18px var(--f);color:var(--red2);z-index:5;pointer-events:none}
 body.dragging #dragcover{display:flex}
+/* ---------- account */
+body:not(.signed) .acctOnly,body.signed .localOnly{display:none}
+#acct{position:relative;margin-left:4px}
+.avatar{width:30px;height:30px;border-radius:50%;padding:0;justify-content:center;background:var(--red);border-color:var(--red);color:#fff;font:700 12.5px var(--f)}
+.amenu{position:fixed;top:52px;right:12px;width:280px;background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:14px;z-index:20;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+.amenu .who{font-weight:700}.amenu .em{color:var(--mute);font-size:12.5px;margin-bottom:10px;overflow:hidden;text-overflow:ellipsis}
+.amenu .use{font-size:12.5px;color:var(--steel);padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:10px}
+.amenu .bar{height:5px;border-radius:3px;background:var(--line2);margin-top:6px;overflow:hidden}.amenu .bar i{display:block;height:100%;background:var(--red)}
+.amenu button{width:100%;justify-content:flex-start;margin-top:6px}
 /* ---------- left tabs, library, saved worlds, dialogs */
 .tabs{display:flex;gap:2px;background:var(--deck);border:1px solid var(--line);border-radius:8px;padding:2px;margin:0 0 12px}
 .tabs button{flex:1;justify-content:center;background:transparent;border-color:transparent;color:var(--mute);padding:6px 4px}
@@ -217,6 +226,7 @@ body.walling #view canvas{cursor:crosshair}
  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5"/></symbol>
  <symbol id="i-zip" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M11 5h1M11 7.5h1M11 10h1M11 12.5h1"/><rect x="10" y="14.5" width="3" height="3" rx=".6"/></symbol>
+ <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l4-4-4-4M14 12H4"/></symbol>
  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></symbol>
 </svg>
 <div id="app">
@@ -248,6 +258,7 @@ body.walling #view canvas{cursor:crosshair}
    <button id="bSave" class="primary" title="Save (Ctrl+S)"><svg class="i"><use href="#i-save"/></svg><span>Save</span></button>
    <button id="bSaveAs" class="icon" title="Save as a new file" aria-label="Save as"><svg class="i"><use href="#i-saveas"/></svg></button>
    <button id="bDownload" class="icon" title="Download a copy" aria-label="Download"><svg class="i"><use href="#i-download"/></svg></button>
+   <div id="acct" hidden></div>
   </div>
  </header>
  <aside id="left">
@@ -272,7 +283,7 @@ body.walling #view canvas{cursor:crosshair}
   </div>
   <div data-pane="lib" hidden>
    <div class="hrow"><h3 style="margin-top:2px">Library</h3><span class="count" id="libInfo"></span></div>
-   <p class="fine" style="margin:0 0 10px">Models and meshes you add stay here, with a picture, even after you close the page. Click one to add it to the world or drag it into the view.</p>
+   <p class="fine" style="margin:0 0 10px">Models and meshes you add stay here, with a picture, <span class="acctOnly">in your account</span><span class="localOnly">even after you close the page</span>. Click one to add it to the world or drag it into the view.</p>
    <div class="btns"><button id="lFolder"><svg class="i"><use href="#i-folder"/></svg>Add folder</button><button id="lMeshes"><svg class="i"><use href="#i-cube"/></svg>Add meshes</button><button id="lZip"><svg class="i"><use href="#i-zip"/></svg>Add .zip</button></div>
    <div id="libProg"></div>
    <input id="libFilter" type="search" placeholder="Search the library" aria-label="Search the library" style="margin-top:10px">
@@ -298,7 +309,7 @@ body.walling #view canvas{cursor:crosshair}
   <div id="dragcover">Drop a world, mesh files, a folder or a .zip</div>
   <div id="empty"><div class="drop">
     <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="16" fill="rgba(227,36,27,.12)" stroke="rgba(227,36,27,.5)"/><path d="M16 42 32 50l16-8M16 33l16 8 16-8M32 14l-16 8 16 8 16-8z" fill="none" stroke="#FF3B30" stroke-width="2.6" stroke-linejoin="round"/></svg>
-    <h2>Open a Gazebo world</h2>
+    <h2 id="homeTitle">Open a Gazebo world</h2>
     <p>Drop a <code>.world</code> or <code>.sdf</code> file anywhere on this page. Add your meshes, workspace folder or a .zip of them too, and models appear the way they do in Gazebo.</p>
     <div class="btns">
       <button class="primary" id="eOpen"><svg class="i"><use href="#i-file"/></svg>Open world file</button>
@@ -330,6 +341,11 @@ import {MTLLoader} from 'three/addons/loaders/MTLLoader.js';
 import {unzip as fflUnzip} from 'fflate';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+// Signed-in website (server.py) or plain static page (GitHub Pages / file://)?
+const ACCOUNT = await fetch('/api/me', { credentials: 'same-origin' })
+  .then(r => r.status === 401 ? 'signin' : r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null).catch(() => null);
+if (ACCOUNT === 'signin') { location.replace('/login?next=editor'); await new Promise(() => {}); }
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1197,7 +1213,7 @@ function updateStatus() {
   $('#bUndo').disabled = !undo.length; $('#bRedo').disabled = !redo.length;
   for (const b of ['#bSave', '#bSaveAs', '#bDownload']) $(b).disabled = !doc;
   if (!doc) return setStatus('Drop a world file', 'idle');
-  if (!fileHandle) return setStatus('Saved in library', 'idle');
+  if (!fileHandle) return setStatus(ACCOUNT ? 'Saved to your account' : 'Saved in library', 'idle');
   setStatus(dirty ? 'Unsaved changes' : 'Saved to file', dirty ? 'dirty' : '');
 }
 let toastT; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 4000); }
@@ -1250,7 +1266,7 @@ function renderProps() {
     const keys = [['W', 'Move tool'], ['E', 'Rotate tool'], ['F', 'Focus the selection'], ['A', 'Fit the whole world'], ['Scroll', 'Zoom to the pointer'], ['Double-click', 'Centre on a spot'], ['Del', 'Delete'], ['Ctrl D', 'Duplicate'], ['Ctrl Z', 'Undo'], ['Ctrl S', 'Save'], ['H', 'Home'], ['L', 'Draw walls']];
     const keyHtml = `<div class="keys">${keys.map(([k, d]) => `<span>${k.split(' ').map(x => `<kbd>${x}</kbd>`).join('')}</span><span>${d}</span>`).join('')}</div>`;
     p.innerHTML = doc ? `<div class="ph"><div class="badge">${icon('world')}</div><div style="min-width:0"><div class="kind">World</div><div style="font:600 17px var(--f);overflow:hidden;text-overflow:ellipsis">${esc(container().getAttribute('name') || fileName)}</div></div></div>
-      <p class="muted" style="margin:0 0 4px">Select a model in the view or the scene list to move it, resize it or change its colour. ${!fileHandle ? 'Each change is kept in your browser library (Worlds tab). Use Save as or Download to write a .world file.' : liveSave ? `Each change is saved into <b style="color:var(--text)">${esc(fileName)}</b> as you make it.` : 'Live save is off, so press Save when you are done.'}</p>
+      <p class="muted" style="margin:0 0 4px">Select a model in the view or the scene list to move it, resize it or change its colour. ${!fileHandle ? ACCOUNT ? 'Each change is saved to your account (Worlds tab).' : 'Each change is kept in your browser library (Worlds tab). Use Save as or Download to write a .world file.' : liveSave ? `Each change is saved into <b style="color:var(--text)">${esc(fileName)}</b> as you make it.` : 'Live save is off, so press Save when you are done.'}</p>
       <h3>Shortcuts</h3>${keyHtml}`
       : `<h3>Getting started</h3><p class="muted" style="margin-top:0">Drop your <code>.world</code> file on the view. Add your workspace folder or mesh files too, so meshes and <code>model://</code> includes load. Every edit updates the file.</p><h3>Shortcuts</h3>${keyHtml}`;
     return;
@@ -1304,7 +1320,7 @@ function renderProps() {
 }
 
 // =====================================================================  browser storage (IndexedDB): library files, assets with pictures, saved worlds
-const DB = (() => {
+function localDB() {
   let p;
   const open = () => p || (p = new Promise((res, rej) => {
     const r = indexedDB.open('gazebo-world-editor', 1);
@@ -1328,7 +1344,29 @@ const DB = (() => {
     clear: st => run(st, 'readwrite', s => s.clear()),
     putMany: (st, entries) => run(st, 'readwrite', s => { for (const [k, v] of entries) s.put(v, k); }),
   };
-})();
+}
+function accountDB() {                                // same interface as localDB, stored on the server per account
+  const req = async (url, opt = {}) => {
+    const r = await fetch(url, { credentials: 'same-origin', ...opt });
+    if (r.status === 401) { location.replace('/login?next=editor'); throw new Error('Signed out'); }
+    if (!r.ok && r.status !== 404) { const j = await r.json().catch(() => ({})); const e = new Error(j.error || r.statusText); e.name = r.status === 413 ? 'QuotaExceededError' : 'Error'; e.server = j.error; throw e; }
+    return r;
+  };
+  const enc = encodeURIComponent, fileUrl = k => '/api/files/' + String(k).split('/').map(enc).join('/'), itemUrl = (st, k) => `/api/store/${st}/${enc(k)}`;
+  const json = v => JSON.stringify(v, (k, x) => k === 'handle' ? undefined : x);   // file handles stay in this tab only
+  const api = {
+    async get(st, k) { const r = await req(st === 'files' ? fileUrl(k) : itemUrl(st, k)); return r.status === 404 ? undefined : st === 'files' ? r.blob() : r.json(); },
+    async put(st, k, v) { await req(st === 'files' ? fileUrl(k) : itemUrl(st, k), { method: 'PUT', headers: st === 'files' ? {} : { 'Content-Type': 'application/json' }, body: st === 'files' ? v : json(v) }); },
+    async del(st, k) { await req(st === 'files' ? fileUrl(k) : itemUrl(st, k), { method: 'DELETE' }); },
+    async keys(st) { return (await req(st === 'files' ? '/api/files' : `/api/store/${st}?keys`)).json(); },
+    async all(st) { return st === 'files' ? [] : (await req(`/api/store/${st}`)).json(); },
+    async clear(st) { await req(st === 'files' ? '/api/files' : `/api/store/${st}`, { method: 'DELETE' }); },
+    async putMany(st, entries) { for (let i = 0; i < entries.length; i += 4) await Promise.all(entries.slice(i, i + 4).map(([k, v]) => api.put(st, k, v))); },
+  };
+  return api;
+}
+const DB = ACCOUNT ? accountDB() : localDB();
+
 const STORE_RE = /\.(sdf|world|urdf|xacro|config|xml|dae|stl|obj|mtl|glb|gltf|bin|png|jpe?g|tga|bmp|tiff?|material|program)$/i;
 const MESH_ONLY = /\.(stl|dae|obj|glb|gltf)$/i;
 let storedKeys = new Set(), assets = new Map(), savedWorlds = [], curWorld = null;
@@ -1346,7 +1384,7 @@ async function storeFiles(paths) {                    // copy file contents into
       batch.push([p, f]); if (batch.length >= 40) await flush();
     }
     await flush(); libProgress('');
-  } catch (e) { libProgress(''); toast(e && e.name === 'QuotaExceededError' ? 'The browser ran out of storage space for the library.' : 'Could not save some files to the library: ' + (e && e.message)); }
+  } catch (e) { libProgress(''); toast(e && e.server ? e.server : e && e.name === 'QuotaExceededError' ? 'The browser ran out of storage space for the library.' : 'Could not save some files to the library: ' + (e && e.message)); }
   try { await DB.put('meta', 'roots', IX.roots); } catch {}
 }
 async function restoreLibrary() {
@@ -1762,9 +1800,9 @@ function fixFar() {
 // =====================================================================  home
 function renderRecent() {
   const box = $('#recent'); if (!box) return;
-  const list = savedWorlds.slice(0, 8);
+  const list = savedWorlds.slice(0, ACCOUNT ? 24 : 8);
   $('#empty .drop').classList.toggle('wide', !!list.length);
-  box.innerHTML = list.length ? `<div class="hrow"><h3>Recent worlds</h3><span class="count">${savedWorlds.length} saved</span></div><div class="rgrid">${list.map(w => `<button class="rcard" data-rid="${esc(w.id)}" title="Open ${esc(w.name)}">${w.thumb ? `<img src="${w.thumb}" alt="">` : `<div class="ph0">${icon('world')}</div>`}<div class="cn">${esc(w.name)}</div><div class="ck">${w.count ? w.count + ' models · ' : ''}${ago(w.updated)}</div></button>`).join('')}</div>` : '';
+  box.innerHTML = list.length ? `<div class="hrow"><h3>${ACCOUNT ? 'Your worlds' : 'Recent worlds'}</h3><span class="count">${savedWorlds.length} saved</span></div><div class="rgrid">${list.map(w => `<button class="rcard" data-rid="${esc(w.id)}" title="Open ${esc(w.name)}">${w.thumb ? `<img src="${w.thumb}" alt="">` : `<div class="ph0">${icon('world')}</div>`}<div class="cn">${esc(w.name)}</div><div class="ck">${w.count ? w.count + ' models · ' : ''}${ago(w.updated)}</div></button>`).join('')}</div>` : '';
 }
 $('#recent').addEventListener('click', e => { const c = e.target.closest('[data-rid]'); if (!c) return; const w = savedWorlds.find(x => x.id === c.dataset.rid); if (w) loadWorld(w.text, w.name, w.handle || null, null, { id: w.id }); });
 async function goHome() {
@@ -1791,6 +1829,54 @@ $('#bHome').onclick = goHome;
 $('#brandHome').onclick = goHome;
 $('#brandHome').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHome(); } };
 $('#eZip').onclick = () => pickZip(true);
+
+// =====================================================================  account (website only)
+const fmtMB = b => b < 1e6 ? Math.max(1, Math.round(b / 1e3)) + ' KB' : (b / 2 ** 20).toFixed(b < 1e8 ? 1 : 0) + ' MB';
+async function localWorkCount() {                     // work saved in this browser before signing in
+  try { const l = localDB(); const [w, a, f] = await Promise.all([l.keys('worlds'), l.keys('assets'), l.keys('files')]); return { l, w, a, f }; } catch { return null; }
+}
+async function uploadLocalWork() {
+  const x = await localWorkCount(); if (!x) return;
+  if (!confirm(`Upload ${x.w.length} world${x.w.length === 1 ? '' : 's'}, ${x.a.length} library item${x.a.length === 1 ? '' : 's'} and ${x.f.length} file${x.f.length === 1 ? '' : 's'} saved in this browser to your account?`)) return;
+  try {
+    let n = 0; const total = x.w.length + x.a.length + x.f.length;
+    const step = () => libProgress(`Uploading to your account… ${++n} of ${total}`);
+    for (const k of x.f) { const b = await x.l.get('files', k); if (b) await DB.put('files', k, b); step(); }
+    for (const st of ['assets', 'worlds']) for (const v of await x.l.all(st)) { await DB.put(st, v.id, v); step(); }
+    const roots = await x.l.get('meta', 'roots'); if (roots) await DB.put('meta', 'roots', [...new Set([...(await DB.get('meta', 'roots') || []), ...roots])]);
+    libProgress(''); toast('Uploaded. Reloading your account…'); setTimeout(() => location.reload(), 900);
+  } catch (e) { libProgress(''); toast('Upload stopped: ' + (e.server || e.message)); }
+}
+async function openAccountMenu() {
+  const old = $('.amenu'); if (old) { old.remove(); return; }
+  const me = await fetch('/api/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : ACCOUNT).catch(() => ACCOUNT);
+  const u = me.usage || {}, pct = u.quota ? Math.min(100, Math.round(100 * u.bytes / u.quota)) : 0, local = await localWorkCount();
+  const m = document.createElement('div'); m.className = 'amenu'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'Account');
+  m.innerHTML = `<div class="who">${esc(me.name)}</div><div class="em">${esc(me.email)}</div>
+    <div class="use">${u.worlds ?? savedWorlds.length} world${u.worlds === 1 ? '' : 's'} · ${u.assets ?? assets.size} library item${u.assets === 1 ? '' : 's'} · ${fmtMB(u.bytes || 0)} of ${fmtMB(u.quota || 0)} used<div class="bar"><i style="width:${pct}%"></i></div></div>
+    ${local && (local.w.length || local.a.length) ? `<button id="aUp">${icon('folder')}Upload work saved in this browser (${local.w.length} world${local.w.length === 1 ? '' : 's'})</button>` : ''}
+    <button id="aHome">${icon('home')}Your worlds</button>
+    <button id="aOut" class="danger">${icon('logout')}Sign out</button>`;
+  document.body.appendChild(m);
+  const close = e => { if (!m.contains(e.target) && !e.target.closest('#acct')) { m.remove(); removeEventListener('pointerdown', close); } };
+  setTimeout(() => addEventListener('pointerdown', close), 0);
+  if ($('#aUp')) $('#aUp').onclick = () => { m.remove(); uploadLocalWork(); };
+  $('#aHome').onclick = () => { m.remove(); goHome(); };
+  $('#aOut').onclick = async () => {
+    if (doc) await goHome();                           // saves the open world first
+    await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+    location.replace('/login');
+  };
+}
+document.body.classList.toggle('signed', !!ACCOUNT);
+if (ACCOUNT) {
+  const initials = ACCOUNT.name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+  $('#acct').hidden = false;
+  $('#acct').innerHTML = `<button class="avatar" id="bAcct" title="${esc(ACCOUNT.name)} · account" aria-label="Account: ${esc(ACCOUNT.name)}">${esc(initials)}</button>`;
+  $('#bAcct').onclick = openAccountMenu;
+  $('#homeTitle').textContent = `Welcome, ${ACCOUNT.name.split(/\s+/)[0]}`;
+  document.title = 'World Editor';
+}
 
 // =====================================================================  toolbar & keys
 function setMode(m) { tc.setMode(m); $('#bMove').classList.toggle('on', m === 'translate'); $('#bRot').classList.toggle('on', m === 'rotate'); }
