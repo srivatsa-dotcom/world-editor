@@ -145,6 +145,24 @@ textarea{min-height:300px;font:12px/1.5 ui-monospace,"JetBrains Mono",Menlo,Cons
 .rcard .ck{font-size:11px;color:var(--dim);padding:1px 8px 7px}
 #dragcover{position:absolute;inset:10px;border:2px dashed var(--red);border-radius:14px;background:rgba(227,36,27,.08);display:none;align-items:center;justify-content:center;font:600 18px var(--f);color:var(--red2);z-index:5;pointer-events:none}
 body.dragging #dragcover{display:flex}
+/* ---------- room builder chat */
+#chat{position:absolute;top:12px;right:12px;bottom:64px;width:min(370px,calc(100% - 24px));display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line2);border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.45);z-index:6;overflow:hidden}
+#chat[hidden]{display:none}
+#chat header{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 10px 14px;border-bottom:1px solid var(--line)}
+#chat header b{font:700 16px/1.2 var(--fc)}#chat header small{display:block;color:var(--mute);font-size:12px}
+#chatLog{flex:1;overflow-y:auto;padding:12px 12px 4px;display:flex;flex-direction:column;gap:8px}
+#chat .msg{max-width:88%;padding:8px 11px;border-radius:12px;line-height:1.45;font-size:13.5px}
+#chat .msg ul{margin:6px 0;padding-left:18px}
+#chat .bot{background:var(--raise);border:1px solid var(--line);align-self:flex-start;border-bottom-left-radius:4px}
+#chat .me{background:var(--red);color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+#chatChips{display:flex;flex-wrap:wrap;gap:6px;padding:6px 12px}
+#chatChips:empty{display:none}
+.chip{border-radius:999px;padding:5px 11px;font-size:12.5px;background:transparent;border-color:var(--line2);color:var(--steel)}
+.chip:hover{border-color:var(--red);color:var(--text);background:transparent}
+#chatForm{display:flex;gap:8px;padding:10px 12px 12px;border-top:1px solid var(--line)}
+#chatForm input{flex:1;background:var(--deck);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font:500 13.5px var(--f)}
+#chatForm input:focus{border-color:var(--red);outline:none}
+#bChat.on{border-color:var(--red);color:var(--text)}
 /* ---------- account */
 body:not(.signed) .acctOnly,body.signed .localOnly{display:none}
 #acct{position:relative;margin-left:4px}
@@ -227,6 +245,7 @@ body.walling #view canvas{cursor:crosshair}
  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5"/></symbol>
  <symbol id="i-zip" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M11 5h1M11 7.5h1M11 10h1M11 12.5h1"/><rect x="10" y="14.5" width="3" height="3" rx=".6"/></symbol>
  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l4-4-4-4M14 12H4"/></symbol>
+ <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></symbol>
 </svg>
 <div id="app">
@@ -239,6 +258,7 @@ body.walling #view canvas{cursor:crosshair}
   <div class="grp">
    <button id="bOpen" title="Open a .world or .sdf file (Ctrl+O)"><svg class="i"><use href="#i-file"/></svg><span>Open</span></button>
    <button id="bFolder" title="Add a workspace or models folder, so model:// and package:// meshes can be shown"><svg class="i"><use href="#i-folder"/></svg><span>Folder</span></button>
+   <button id="bChat" title="Describe rooms in a chat and get the walls drawn"><svg class="i"><use href="#i-chat"/></svg><span>Room builder</span></button>
    <button id="bMeshes" title="Add mesh or texture files (.stl .dae .obj .glb .png …)"><svg class="i"><use href="#i-cube"/></svg><span>Meshes</span></button>
   </div>
   <div class="doc"><span class="title" id="file">No file</span><span class="pill idle" id="status">Waiting for a world</span></div>
@@ -305,6 +325,12 @@ body.walling #view canvas{cursor:crosshair}
    <button id="bFit" title="Show the whole world (A)"><svg class="i"><use href="#i-target"/></svg><span>Fit all</span></button>
   </div>
   <div id="toast" role="status"></div>
+  <section id="chat" hidden aria-label="Room builder">
+   <header><div><b>Room builder</b><small>Describe the rooms, I draw the walls</small></div><button class="icon ghost" id="chatClose" title="Close" aria-label="Close room builder"><svg class="i" style="transform:rotate(45deg)"><use href="#i-plus"/></svg></button></header>
+   <div id="chatLog" role="log" aria-live="polite"></div>
+   <div id="chatChips"></div>
+   <form id="chatForm"><input id="chatIn" placeholder="Type your answer…" autocomplete="off" aria-label="Message"><button class="primary" type="submit">Send</button></form>
+  </section>
   <div id="modal"></div>
   <div id="dragcover">Drop a world, mesh files, a folder or a .zip</div>
   <div id="empty"><div class="drop">
@@ -1877,6 +1903,235 @@ if (ACCOUNT) {
   $('#homeTitle').textContent = `Welcome, ${ACCOUNT.name.split(/\s+/)[0]}`;
   document.title = 'World Editor';
 }
+
+// =====================================================================  room builder chat: describe rooms, get walls
+const FT = .3048;
+const CH = { step: 'type', spec: null, model: null };
+const WORD_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, single: 1 };
+const KINDS = [
+  [/\b(home|house|flat|apartment|villa|bhk)\b/, 'home', 'Bedroom'], [/\boffice|cabin/, 'office', 'Cabin'],
+  [/\bclass ?room|school/, 'school', 'Classroom'], [/\bhospital|clinic|ward/, 'hospital', 'Ward'],
+  [/\blab(oratory)?\b/, 'lab', 'Lab'], [/\bwarehouse|storage|godown/, 'warehouse', 'Storage room'], [/\bhotel|hostel/, 'hotel', 'Room'],
+];
+const ROOM_NAMES = [[/master/, 'Master bedroom'], [/guest/, 'Guest room'], [/kid|child/, 'Kids room'], [/study/, 'Study'],
+  [/second|2nd/, 'Bedroom 2'], [/third|3rd/, 'Bedroom 3'], [/fourth|4th/, 'Bedroom 4']];
+const newSpec = () => ({ type: null, word: 'Room', count: null, rooms: [], bath: null, doors: null, windows: null, living: null, kitchen: null, h: WALL.h, t: WALL.t });
+const SIZE_RE = /(\d+(?:\.\d+)?)\s*(ft|feet|foot|meters?|metres?|m|')?\s*(?:x|\*|×|by)\s*(\d+(?:\.\d+)?)\s*(ft|feet|foot|meters?|metres?|m|')?(?![a-z])/gi;
+const toM = (v, unit, dflt) => ((unit || dflt) && /^m/i.test(unit || dflt) ? v : v * FT);
+const fmtRoom = r => `${r.name} ${+(r.w / FT).toFixed(1)}×${+(r.d / FT).toFixed(1)} ft`;
+
+function parseChat(spec, text, editing) {                 // pulls everything it can out of one message; returns what changed
+  const t = text.toLowerCase(), got = {};
+  if (!spec.type) for (const [re, type, word] of KINDS) if (re.test(t)) { spec.type = type; spec.word = word; got.type = 1; break; }
+  const n = t.match(/(\d+|one|two|three|four|five|six|single)\s*-?\s*(bhk|bed ?rooms?|rooms|cabins|classrooms|wards|labs)\b/);
+  if (n) { spec.count = +n[1] || WORD_NUM[n[1]]; got.count = 1; if (!spec.type && /bhk|bed/.test(n[2])) { spec.type = 'home'; spec.word = 'Bedroom'; } }
+  const unitAll = /\bmet(er|re)s?\b/.test(t) && !/\b(ft|feet)\b/.test(t) ? 'm' : '';
+  let last = 0, m; SIZE_RE.lastIndex = 0;
+  while ((m = SIZE_RE.exec(t))) {
+    const ctx = t.slice(last, m.index); last = m.index + m[0].length;
+    const w = toM(+m[1], m[2] || m[4], unitAll), d = toM(+m[3], m[4] || m[2], unitAll);
+    if (w < .5 || d < .5 || w > 60 || d > 60) continue;
+    if (/living|hall|lounge|drawing/.test(ctx)) { spec.living = { w, d }; got.living = 1; continue; }
+    if (/kitchen/.test(ctx)) { spec.kitchen = { w, d }; got.kitchen = 1; continue; }
+    if (/corridor|passage/.test(ctx)) { spec.living = { w, d: Math.min(w, d) }; got.living = 1; continue; }
+    const named = ROOM_NAMES.find(([re]) => re.test(ctx));
+    const num = ctx.match(/(?:room|bedroom|cabin|classroom|ward|lab)\s*(\d)/);
+    let target = null;
+    if (editing) target = spec.rooms.find(r => named && r.name === named[1]) || (num && spec.rooms[+num[1] - 1]);
+    if (target) { Object.assign(target, { w, d }); got.resize = 1; continue; }
+    if (editing && /\badd\b|another|extra|more/.test(ctx) === false && !named && !num) continue;
+    const i = spec.rooms.length + 1;
+    spec.rooms.push({ name: named ? named[1] : (spec.type === 'home' && i === 1 && !spec.rooms.some(r => /Master/.test(r.name)) ? 'Master bedroom' : `${spec.word} ${i}`), w, d });
+    got.rooms = 1;
+  }
+  const neg = w => new RegExp(`\\b(no|without|remove|don'?t want)\\s+(any\\s+|attached\\s+|the\\s+)?${w}`).test(t);
+  if (/bath|toilet|washroom|restroom/.test(t)) { spec.bath = !neg('(bath|toilet|washroom|restroom)'); got.bath = 1; }
+  if (/window/.test(t)) { spec.windows = !neg('windows?'); got.windows = 1; }
+  if (/\bdoors?\b/.test(t)) { spec.doors = !neg('doors?'); got.doors = 1; }
+  const hm = t.match(/(height|tall|high)\D{0,10}(\d+(?:\.\d+)?)\s*(m|meters?|metres?|ft|feet)?\b/);
+  if (hm) { spec.h = toM(+hm[2], hm[3] || (+hm[2] > 6 ? 'ft' : 'm')); got.h = 1; }
+  const th = t.match(/thick\w*\D{0,10}(\d+(?:\.\d+)?)\s*(cm|mm|m|in)?\b/);
+  if (th) { const v = +th[1]; spec.t = th[2] === 'cm' ? v / 100 : th[2] === 'mm' ? v / 1000 : th[2] === 'in' ? v * .0254 : v > 1 ? v / 100 : v; got.t = 1; }
+  if (spec.count && spec.rooms.length > spec.count && !editing) spec.count = spec.rooms.length;
+  return got;
+}
+
+// ---- floor plan: bedrooms in a row, bathrooms behind them, living room + kitchen (or a corridor) in front
+function planLayout(s) {
+  const rects = [], ops = [], top = 2.1, DW = .9, BWD = .75, WIN = 1.2, home = s.type === 'home';
+  let x = 0;
+  for (const r of s.rooms) {
+    const R = { name: r.name, x0: x, y0: 0, x1: x + r.w, y1: r.d }; rects.push(R);
+    if (s.doors !== false) ops.push({ o: 'h', c: 0, a: R.x1 - .3 - Math.min(DW, r.w - .6), b: R.x1 - .3, kind: 'door', top, leaf: true });
+    let winFrom = R.x0;
+    if (s.bath && !/study|kitchen|living|store/i.test(r.name)) {
+      const bw = Math.min(6 * FT, r.w - .4), B = { name: r.name + ' bathroom', x0: R.x0, y0: R.y1, x1: R.x0 + bw, y1: R.y1 + 5 * FT }; rects.push(B);
+      if (s.doors !== false) ops.push({ o: 'h', c: R.y1, a: R.x0 + .2, b: R.x0 + .2 + BWD, kind: 'door', top, leaf: true });
+      if (s.windows !== false) { const mx = (B.x0 + B.x1) / 2; ops.push({ o: 'h', c: B.y1, a: mx - .3, b: mx + .3, kind: 'window', sill: 1.5, top: 2 }); }
+      winFrom = B.x1;
+    }
+    const ww = Math.min(WIN, R.x1 - winFrom - .3);
+    if (s.windows !== false && ww >= .6) { const mx = (winFrom + R.x1) / 2; ops.push({ o: 'h', c: R.y1, a: mx - ww / 2, b: mx + ww / 2, kind: 'window', sill: .9, top }); }
+    x += r.w;
+  }
+  const W = x, bandD = home ? (s.living ? Math.min(s.living.w, s.living.d) : 12 * FT) : (s.living ? s.living.d : 6 * FT);
+  if (home) {
+    const kw = s.kitchen ? s.kitchen.w : 8 * FT, BW = Math.max(W, kw + 10 * FT, s.living ? Math.max(s.living.w, s.living.d) + kw : 0);
+    const L = { name: 'Living room', x0: 0, y0: -bandD, x1: BW - kw, y1: 0 }, K = { name: 'Kitchen', x0: BW - kw, y0: -bandD, x1: BW, y1: 0 };
+    rects.push(L, K);
+    ops.push({ o: 'v', c: K.x0, a: -bandD / 2 - .55, b: -bandD / 2 + .55, kind: 'opening', top });
+    if (s.doors !== false) ops.push({ o: 'h', c: -bandD, a: .8, b: 1.8, kind: 'door', top, leaf: true });
+    if (s.windows !== false) {
+      if (L.x1 - 2.2 >= WIN + .6) { const mx = (2.2 + L.x1) / 2; ops.push({ o: 'h', c: -bandD, a: mx - WIN / 2, b: mx + WIN / 2, kind: 'window', sill: .9, top }); }
+      const kx = (K.x0 + K.x1) / 2; ops.push({ o: 'h', c: -bandD, a: kx - .5, b: kx + .5, kind: 'window', sill: 1.05, top });
+    }
+  } else {
+    rects.push({ name: 'Corridor', x0: 0, y0: -bandD, x1: Math.max(W, 3), y1: 0 });
+    if (s.doors !== false) ops.push({ o: 'h', c: -bandD, a: .5, b: 1.5, kind: 'door', top, leaf: true });
+  }
+  return { rects, ops };
+}
+function planBoxes({ rects, ops }, H, T) {                // union of room outlines -> wall boxes with door and window gaps
+  const k = v => Math.round(v * 1000), lines = new Map(), boxes = [];
+  const add = (o, c, a, b) => { const key = o + k(c); if (!lines.has(key)) lines.set(key, { o, c, iv: [] }); lines.get(key).iv.push([Math.min(a, b), Math.max(a, b)]); };
+  for (const r of rects) { add('h', r.y0, r.x0, r.x1); add('h', r.y1, r.x0, r.x1); add('v', r.x0, r.y0, r.y1); add('v', r.x1, r.y0, r.y1); }
+  const seg = (o, c, a, b, z0, z1, kind = 'wall', th = T) => {
+    if (b - a < .01 || z1 - z0 < .01) return;
+    const m = (a + b) / 2; boxes.push({ kind, pose: o === 'h' ? [m, c, (z0 + z1) / 2, 0, 0, 0] : [c, m, (z0 + z1) / 2, 0, 0, Math.PI / 2], size: [b - a, th, z1 - z0] });
+  };
+  for (const L of lines.values()) {
+    L.iv.sort((p, q) => p[0] - q[0]);
+    const merged = []; for (const iv of L.iv) { const l = merged.at(-1); if (l && iv[0] <= l[1] + 1e-6) l[1] = Math.max(l[1], iv[1]); else merged.push([...iv]); }
+    const mine = ops.filter(p => p.o === L.o && k(p.c) === k(L.c)).sort((p, q) => p.a - q.a);
+    for (const [a0, b0] of merged) {
+      let cur = a0 - T / 2;                               // ends reach half a wall further so corners close
+      for (const p of mine) {
+        if (p.b <= a0 || p.a >= b0) continue;
+        seg(L.o, L.c, cur, p.a, 0, H);
+        if (p.kind === 'window') { seg(L.o, L.c, p.a, p.b, 0, p.sill); seg(L.o, L.c, p.a, p.b, p.top, H); seg(L.o, L.c, p.a, p.b, p.sill, p.top, 'glass', Math.max(.01, T * .2)); }
+        else {
+          seg(L.o, L.c, p.a, p.b, p.top, H);
+          if (p.leaf && L.o === 'h') { const w = p.b - p.a; boxes.push({ kind: 'leaf', pose: [p.a + .03, L.c + T / 2 + w / 2, (p.top - .02) / 2, 0, 0, 0], size: [.04, w, p.top - .03] }); }
+        }
+        cur = p.b;
+      }
+      seg(L.o, L.c, cur, b0 + T / 2, 0, H);
+    }
+  }
+  return boxes;
+}
+function planXml(name, s) {
+  const plan = planLayout(s);
+  const xs = plan.rects.flatMap(r => [r.x0, r.x1]), ys = plan.rects.flatMap(r => [r.y0, r.y1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const col = new THREE.Color(WALL.color), o = {}; col.getRGB(o, THREE.SRGBColorSpace);
+  const MAT = { wall: fmtList([o.r, o.g, o.b, 1]), glass: '0.55 0.75 0.95 0.35', leaf: '0.55 0.38 0.22 1' };
+  let body = '', n = 0;
+  for (const b of planBoxes(plan, s.h, s.t)) {
+    const p = fmtList([b.pose[0] - cx, b.pose[1] - cy, ...b.pose.slice(2)]), sz = fmtList(b.size), tag = b.kind === 'wall' ? 'wall' : b.kind === 'leaf' ? 'door' : 'window';
+    const geo = `<pose>${p}</pose><geometry><box><size>${sz}</size></box></geometry>`;
+    if (b.kind !== 'glass') body += `<collision name="${tag}_${++n}_collision">${geo}</collision>`;
+    body += `<visual name="${tag}_${b.kind === 'glass' ? ++n : n}">${geo}<material><ambient>${MAT[b.kind]}</ambient><diffuse>${MAT[b.kind]}</diffuse></material></visual>`;
+  }
+  return `<model name="${name}"><static>true</static><pose>0 0 0 0 0 0</pose><link name="walls">${body}</link></model>`;
+}
+
+// ---- conversation
+function chatSay(text, chips = []) {
+  const d = document.createElement('div'); d.className = 'msg bot'; d.innerHTML = text; $('#chatLog').append(d);
+  $('#chatChips').innerHTML = chips.map(c => `<button type="button" class="chip" data-chip="${esc(c)}">${esc(c)}</button>`).join('');
+  $('#chatLog').scrollTop = 1e9;
+}
+function chatUser(text) { const d = document.createElement('div'); d.className = 'msg me'; d.textContent = text; $('#chatLog').append(d); $('#chatLog').scrollTop = 1e9; }
+function chatStart() {
+  CH.step = 'type'; CH.spec = newSpec(); CH.model = null; $('#chatLog').innerHTML = '';
+  chatSay('Hi! Describe the place you want and I will draw its walls. What kind of environment is it?', ['A home', 'An office', 'Classrooms', 'A hospital ward']);
+}
+const YES = /^(y|yes|yeah|yep|sure|ok|okay|haan?|ji|go|build|do it|correct|right)\b/, NO = /^(n|no|nope|nah|not)\b/;
+function chatNext() {
+  const s = CH.spec;
+  if (!s.type) { CH.step = 'type'; return chatSay('What kind of place is it: a home, an office, classrooms, a hospital ward, a lab?', ['A home', 'An office', 'Classrooms']); }
+  if (!s.count && !s.rooms.length) { CH.step = 'count'; return chatSay(s.type === 'home' ? 'Describe it: how many bedrooms? For example 2BHK or 3BHK.' : `How many ${s.word.toLowerCase()}s do you need?`, s.type === 'home' ? ['1BHK', '2BHK', '3BHK', '4BHK'] : ['2', '4', '6']); }
+  if (s.rooms.length < (s.count || 0)) {
+    CH.step = 'sizes';
+    const ex = s.type === 'home' ? 'master bedroom 10x15 ft, second bedroom 10x12 ft, guest room 10x11 ft' : `${s.word.toLowerCase()} 1 12x14 ft, ${s.word.toLowerCase()} 2 10x12 ft`;
+    return chatSay(s.rooms.length ? `Got ${s.rooms.length} of ${s.count}: ${s.rooms.map(fmtRoom).join(', ')}. What about the rest?` : `What are the room sizes? For example: <i>${ex}</i>. You can also say “all 10x12”.`, s.rooms.length ? [`The rest 10x12 ft`] : ['All 10x12 ft']);
+  }
+  if (s.bath === null && s.type === 'home' || (s.doors === null && s.windows === null)) {
+    CH.step = 'features';
+    return chatSay(s.type === 'home' ? 'Should every bedroom have its own bathroom? And doors and windows?' : 'Doors and windows on every room?',
+      s.type === 'home' ? ['Bathroom, door and window for all', 'Doors and windows, no bathrooms', 'Just walls'] : ['Doors and windows', 'Only doors', 'Just walls']);
+  }
+  CH.step = 'confirm'; chatBuild();
+}
+function chatBuild() {
+  const s = CH.spec;
+  if (s.doors === null) s.doors = true; if (s.windows === null) s.windows = true; if (s.bath === null) s.bath = false;
+  const label = s.type === 'home' ? `home_${s.rooms.length}bhk` : `${s.type}_${s.rooms.length}_rooms`;
+  let ok = true;
+  const go = () => edit(() => {
+    const old = CH.model && kids(container()).find(c => c.getAttribute('name') === CH.model);
+    const name = old ? CH.model : uniqueTopName(label);
+    const el = doc.importNode(parseXml(planXml(name, s)).documentElement, true);
+    if (old) { const { inner, unit } = layout(old.parentNode); reindent(el, levelOf(inner, unit), unit); old.parentNode.replaceChild(el, old); }
+    else insertPretty(container(), el);
+    CH.model = name; return { select: name };
+  });
+  try { if (!doc || !CH.model || !kids(container()).some(c => c.getAttribute('name') === CH.model)) { CH.model = null; newWorld(label + '.world'); } go(); } catch (e) { ok = false; chatSay('Sorry, I could not build that: ' + esc(e.message)); }
+  if (!ok) return;
+  setTimeout(frameBesideChat, 500);
+  const parts = [...s.rooms.map(r => fmtRoom(r) + (s.bath && !/study|kitchen|living|store/i.test(r.name) ? ' + bathroom' : '')),
+    s.type === 'home' ? `Living room and kitchen in front (${s.living ? 'your size' : 'about 12 ft deep'})` : 'A corridor in front'];
+  chatSay(`Done! I drew <b>${esc(CH.model)}</b>:<ul>${parts.map(p => `<li>${esc(p)}</li>`).join('')}</ul>${s.doors ? 'Doors' : 'No doors'}, ${s.windows ? 'windows' : 'no windows'}, walls ${+s.h.toFixed(2)} m high and ${Math.round(s.t * 100)} cm thick.<br>Want to change anything? For example “make the ${esc(s.rooms.at(-1).name.toLowerCase())} 12x12”, “add a ${s.type === 'home' ? 'bedroom' : esc(s.word.toLowerCase())} 10x10”, “no windows” or “wall height 3 m”.`,
+    [`Make the ${s.rooms.at(-1).name.toLowerCase()} 12x12 ft`, s.windows ? 'No windows' : 'Add windows', 'Start over']);
+  CH.step = 'edit';
+}
+function frameBesideChat() {                       // fit the world, then slide it left so the chat panel doesn't cover it
+  frameAll(); if ($('#chat').hidden) return;
+  const frac = ($('#chat').getBoundingClientRect().width + 12) / view.getBoundingClientRect().width;
+  camera.position.sub(orbit.target).multiplyScalar(1 / (1 - frac)).add(orbit.target);   // the visible part is narrower
+  camera.updateMatrixWorld();
+  const halfW = camera.position.distanceTo(orbit.target) * Math.tan(camera.fov * D2R / 2) * camera.aspect;
+  const off = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(halfW * frac);
+  camera.position.add(off); orbit.target.add(off);
+}
+function chatHandle(text) {
+  const t = text.trim(); if (!t) return;
+  chatUser(t);
+  const s = CH.spec, low = t.toLowerCase();
+  if (/^(start over|restart|reset|new)\b/.test(low)) return chatStart();
+  if (CH.step === 'edit') {
+    if (/\b(rebuild|build)\b/.test(low) && !SIZE_RE.test(low)) return chatBuild();
+    SIZE_RE.lastIndex = 0;
+    const got = parseChat(s, t, true);
+    if (!Object.keys(got).length) return chatSay('I did not catch a change. Try “make the master bedroom 12x16”, “add a study 8x10”, “no bathrooms”, “wall height 3 m” or “start over”.', ['Start over']);
+    return chatBuild();
+  }
+  const got = parseChat(s, t, false);
+  if (CH.step === 'count' && !got.count) { const m = low.match(/\b(\d+|one|two|three|four|five|six)\b/); if (m) s.count = +m[1] || WORD_NUM[m[1]]; }
+  if (CH.step === 'sizes' && !got.rooms && /\b(all|rest|each|every|same|default)\b/.test(low)) {
+    SIZE_RE.lastIndex = 0; const m = SIZE_RE.exec(low); const w = m ? toM(+m[1], m[2] || m[4]) : 10 * FT, d = m ? toM(+m[3], m[4] || m[2]) : 12 * FT;
+    while (s.rooms.length < s.count) { const i = s.rooms.length + 1; s.rooms.push({ name: s.type === 'home' && i === 1 ? 'Master bedroom' : `${s.word} ${i}`, w, d }); }
+  } else if (CH.step === 'sizes' && /\b(all|rest|each|every)\b/.test(low) && got.rooms && s.rooms.length < s.count) {
+    const l = s.rooms.at(-1); while (s.rooms.length < s.count) s.rooms.push({ name: `${s.word} ${s.rooms.length + 1}`, w: l.w, d: l.d });
+  }
+  if (CH.step === 'features' && !got.bath && !got.doors && !got.windows) {
+    if (/just walls|only walls|nothing|plain/.test(low)) { s.doors = false; s.windows = false; s.bath = false; }
+    else if (YES.test(low)) { s.doors = true; s.windows = true; if (s.type === 'home') s.bath = true; }
+    else if (NO.test(low)) { s.bath = false; s.doors = s.doors ?? true; s.windows = s.windows ?? true; }
+  }
+  if (CH.step === 'features' && /just walls|only walls/.test(low)) { s.doors = false; s.windows = false; s.bath = false; }
+  if (CH.step === 'type' && !s.type) return chatSay('Sorry, I did not get the kind of place. Is it a home, an office, classrooms, a hospital ward or a lab?', ['A home', 'An office', 'Classrooms']);
+  chatNext();
+}
+function toggleChat(open = $('#chat').hidden) {
+  $('#chat').hidden = !open; $('#bChat').classList.toggle('on', open);
+  if (open) { if (!CH.spec) chatStart(); setTimeout(() => $('#chatIn').focus(), 30); }
+}
+$('#bChat').onclick = () => toggleChat();
+$('#chatClose').onclick = () => toggleChat(false);
+$('#chatForm').onsubmit = e => { e.preventDefault(); const v = $('#chatIn').value; $('#chatIn').value = ''; chatHandle(v); };
+$('#chatChips').onclick = e => { const c = e.target.closest('[data-chip]'); if (c) chatHandle(c.dataset.chip); };
 
 // =====================================================================  toolbar & keys
 function setMode(m) { tc.setMode(m); $('#bMove').classList.toggle('on', m === 'translate'); $('#bRot').classList.toggle('on', m === 'rotate'); }
