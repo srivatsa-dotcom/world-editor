@@ -1620,6 +1620,8 @@ return [
     kitchen_counter: ['Kitchen counter', [B(2.4, .6, .86, 0, 0, .43, COL.white), B(2.44, .64, .04, 0, 0, .88, COL.grey), B(.5, .4, .02, .6, 0, .905, COL.metal), C(.015, .25, .6, .22, 1.03, COL.metal)]],
     fridge: ['Fridge', [B(.7, .7, 1.8, 0, 0, .9, COL.white), B(.7, .01, .01, 0, -.355, 1.2, COL.grey), B(.03, .03, .4, .28, -.37, 1.5, COL.metal), B(.03, .03, .3, .28, -.37, .9, COL.metal)]],
     door: ['Door with frame', [B(.08, .12, 2.15, -.5, 0, 1.075, COL.white), B(.08, .12, 2.15, .5, 0, 1.075, COL.white), B(1.08, .12, .08, 0, 0, 2.11, COL.white), B(.9, .04, 2.05, 0, 0, 1.03, COL.wood), S(.03, .35, -.05, 1, COL.metal)]],
+    rug: ['Rug', [B(2, 1.4, .01, 0, 0, .005, COL.fabric), B(1.8, 1.2, .002, 0, 0, .011, COL.teal)]],
+    floor_mat: ['Floor mat', [B(1.2, .8, .008, 0, 0, .004, COL.black)]],
     floor_lamp: ['Floor lamp', [C(.15, .03, 0, 0, .015, COL.black), C(.012, 1.5, 0, 0, .78, COL.metal), C(.18, .25, 0, 0, 1.6, COL.cream)]],
   }],
   ['Warehouse and industrial', {
@@ -2276,6 +2278,10 @@ const AI_P = {
 const AI = { prov: '', keys: {}, models: {} }, AI_NAME = { claude: 'Claude', openai: 'ChatGPT', gemini: 'Gemini' };
 try { Object.assign(AI, JSON.parse(localStorage.getItem('gwe.ai') || '{}')); } catch {}
 const aiSave = () => { try { localStorage.setItem('gwe.ai', JSON.stringify(AI)); } catch {} };
+function catTop(it) {                                // height of an item's highest surface, for stacking (computer on a desk)
+  return Math.max(...it.parts.map(q => { const b = q.g.match(/<size>[\d.]+ [\d.]+ ([\d.]+)/), l = q.g.match(/<length>([\d.]+)/), r = q.g.match(/<radius>([\d.]+)/);
+    return q.p[2] + (b ? b[1] / 2 : l && !q.p[3] && !q.p[4] ? l[1] / 2 : +(r ? r[1] : 0)); }));
+}
 function catFoot(it) {                               // rough x*y size of a built-in item from its parts
   let x0 = 0, x1 = 0, y0 = 0, y1 = 0;
   for (const q of it.parts) {
@@ -2290,13 +2296,14 @@ Talk with the user like an architect: ask short questions when something importa
 ALWAYS answer with ONE JSON object only, no markdown:
 {"reply": "short message to the user (plain text)", "chips": ["up to 3 short suggested replies"], "plan": null or PLAN}
 PLAN = {"name": "snake_case_name", "wall_height": 2.7, "wall_thickness": 0.15,
- "rooms": [{"name": "Master bedroom", "x": 0, "y": 0, "w": 3.05, "d": 4.57}],
+ "rooms": [{"name": "Master bedroom", "x": 0, "y": 0, "w": 3.05, "d": 4.57, "floor": "wood"}],
  "openings": [{"kind": "door"|"window"|"opening", "wall": "h"|"v", "at": 0, "from": 0.5, "to": 1.4, "sill": 0.9, "top": 2.1}]}
 Units are metres (1 ft = 0.3048 m). Rooms are axis-aligned rectangles: x,y = min corner, w along x, d along y. Rooms must not overlap; neighbours share an edge exactly (same coordinate) so they share one wall.
 An opening sits on a room edge: wall "h" is a horizontal edge at y = at, spanning x from..to; wall "v" is a vertical edge at x = at, spanning y from..to. Keep openings inside the edge and at least 0.2 m from corners. Doors about 0.9 m wide (main door 1.0, bathroom 0.75), top 2.1. Windows 0.6-1.5 m wide, sill 0.9 (bathroom 1.5). "opening" is a doorless gap.
 Glass walls (glass cabins, glass partitions, glass fronts): use a "window" with sill 0.05 and top 2.4 spanning most of that edge, leaving room for the door.
-FURNITURE: PLAN may also have "furniture": [{"item": "desk", "x": 1.2, "y": 0.8, "yaw": 0}] placed at the item's centre on the floor, yaw in radians (0 = as listed, the item's back/"front" faces -y). ALWAYS furnish every room realistically (desks + office chairs in cabins, meeting table in meeting rooms, tables + chairs in cafeterias, beds in bedrooms...) unless the user says no furniture. Keep items inside their room, 0.1 m clear of walls, not blocking doors, and leave robot paths >= 0.9 m. Use ONLY these items (key: name, footprint x*y metres):
-${[...CAT.values()].map(it => `${it.key}: ${it.name}, ${catFoot(it).map(v => v.toFixed(2)).join('*')}`).join('\n')}
+A room may have "floor": "carpet"|"wood"|"tile"|"vinyl"|"mat" to cover its whole floor (use it when asked for carpet, floor mats, flooring).
+FURNITURE: PLAN may also have "furniture": [{"item": "desk", "x": 1.2, "y": 0.8, "yaw": 0, "z": 0}] placed at the item's centre, z = height of its base (0 = floor; to put something ON a table use that table's top height, e.g. a computer on a desk), yaw in radians (0 = as listed, the item's back/"front" faces -y). ALWAYS furnish every room realistically (desks + office chairs in cabins, meeting table in meeting rooms, tables + chairs in cafeterias, beds in bedrooms...) unless the user says no furniture. Keep items inside their room, 0.1 m clear of walls, not blocking doors, and leave robot paths >= 0.9 m. Use ONLY these items (key: name, footprint x*y metres):
+${[...CAT.values()].map(it => `${it.key}: ${it.name}, ${catFoot(it).map(v => v.toFixed(2)).join('*')}, top ${catTop(it).toFixed(2)}`).join('\n')}
 Send the COMPLETE plan (rooms, openings and furniture) every time you change anything; send "plan": null while you are only asking questions.`;
 
 async function aiAsk(msgs) {
@@ -2342,12 +2349,14 @@ function aiPlan(P) {                                // model's JSON -> {rects, o
     ops.push(kind === 'window' ? { o: w, c, a, b, kind, sill: Math.max(.05, num(o.sill) || .9), top } : { o: w, c, a, b, kind, top, leaf: kind === 'door' });
   }
   const h = Math.min(Math.max(num(P.wall_height) || WALL.h, 1), 20), t = Math.min(Math.max(num(P.wall_thickness) || WALL.t, .02), 1);
-  const extra = [];
+  const extra = [], FLOOR = { carpet: '0.3 0.34 0.42', wood: '0.6 0.43 0.27', tile: '0.85 0.84 0.8', vinyl: '0.55 0.57 0.55', mat: '0.15 0.17 0.16' };
+  (P.rooms || []).forEach((r, i) => { const R = rects.find(q => q.name === String(r.name || 'Room') && q.x0 === num(r.x) && q.y0 === num(r.y)), c = FLOOR[r.floor];
+    if (R && c) extra.push({ g: `<box><size>${fmtList([R.x1 - R.x0, R.y1 - R.y0, .008])}</size></box>`, c, p: [(R.x0 + R.x1) / 2, (R.y0 + R.y1) / 2, .004, 0, 0, 0] }); });
   for (const f of (P.furniture || []).slice(0, 400)) {
-    const it = CAT.get('cat:' + f.item), x = num(f.x), y = num(f.y), Y = num(f.yaw) || 0;
+    const it = CAT.get('cat:' + f.item), x = num(f.x), y = num(f.y), Y = num(f.yaw) || 0, z = Math.min(Math.max(num(f.z) || 0, 0), 5);
     if (!it || !Number.isFinite(x) || !Number.isFinite(y)) continue;
     const c = Math.cos(Y), sn = Math.sin(Y);      // rotate the item about z: positions turn, part yaw adds up
-    for (const q of it.parts) extra.push({ g: q.g, c: q.c, p: [x + q.p[0] * c - q.p[1] * sn, y + q.p[0] * sn + q.p[1] * c, q.p[2], q.p[3], q.p[4], q.p[5] + Y] });
+    for (const q of it.parts) extra.push({ g: q.g, c: q.c, p: [x + q.p[0] * c - q.p[1] * sn, y + q.p[0] * sn + q.p[1] * c, q.p[2] + z, q.p[3], q.p[4], q.p[5] + Y] });
   }
   return { plan: { rects, ops }, h, t, rooms: rects, extra, nFurn: (P.furniture || []).filter(f => CAT.has('cat:' + f.item)).length };
 }
