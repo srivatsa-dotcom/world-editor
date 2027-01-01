@@ -2333,7 +2333,14 @@ async function aiHandle(text) {
   const wait = document.createElement('div'); wait.className = 'msg bot'; wait.textContent = `${AI_NAME[AI.prov]} is designing…`;
   $('#chatLog').append(wait); $('#chatChips').innerHTML = ''; $('#chatLog').scrollTop = 1e9; $('#chatIn').disabled = true;
   try {
-    const raw = await aiAsk(CH.msgs);
+    let raw;
+    for (let i = 0; ; i++) {                          // busy / rate-limited providers usually answer a few seconds later
+      try { raw = await aiAsk(CH.msgs); break; }
+      catch (e) {
+        if (i >= 2 || !/high demand|overloaded|try again|rate limit|quota|429|503|529|unavailable/i.test(e.message)) throw e;
+        wait.textContent = `${AI_NAME[AI.prov]} is busy, trying again…`; await new Promise(r => setTimeout(r, i ? 8000 : 3000));
+      }
+    }
     CH.msgs.push({ role: 'assistant', content: raw });
     let out; try { out = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); } catch { out = { reply: raw, plan: null }; }
     wait.remove();
@@ -2345,7 +2352,7 @@ async function aiHandle(text) {
     chatSay(esc(String(out.reply || 'Done.')).replace(/\n/g, '<br>') + note, (Array.isArray(out.chips) ? out.chips : []).slice(0, 3).map(String));
   } catch (e) {
     wait.remove(); CH.msgs.pop();
-    chatSay(e.name === 'TimeoutError' ? 'The AI took more than 2 minutes to answer. Try again, or ask for something smaller.' : 'Could not reach the AI: ' + esc(e.message) + (/fetch/i.test(e.message) ? ' (check your internet connection)' : ''), ['Start over']);
+    chatSay(e.name === 'TimeoutError' ? 'The AI took more than 2 minutes to answer. Try again, or ask for something smaller.' : 'Could not reach the AI: ' + esc(e.message) + (/fetch/i.test(e.message) ? ' (check your internet connection)' : /high demand|overloaded|unavailable/i.test(e.message) ? '<br>Tip: switch to a lighter model in the box next to the key.' : ''), ['Start over']);
   } finally { $('#chatIn').disabled = false; $('#chatIn').focus(); }
 }
 function aiUi() {
