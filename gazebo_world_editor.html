@@ -164,6 +164,7 @@ body.dragging #dragcover{display:flex}
 #chatForm input{flex:1;background:var(--deck);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font:500 13.5px var(--f)}
 #chatForm input:focus{border-color:var(--red);outline:none}
 #bChat.on{border-color:var(--red);color:var(--text)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip.on{border-color:var(--red);color:var(--text)}
 #aiBar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:12px;color:var(--mute);align-items:center}
 #aiBar select,#aiBar input{background:var(--deck);color:var(--text);border:1px solid var(--line2);border-radius:7px;padding:5px 7px;font:500 12.5px var(--f)}
 #aiBar input{flex:1;min-width:0}#aiBar input:focus,#aiBar select:focus{border-color:var(--red);outline:none}
@@ -313,6 +314,10 @@ body.walling #view canvas{cursor:crosshair}
    <div id="libProg"></div>
    <input id="libFilter" type="search" placeholder="Search the library" aria-label="Search the library" style="margin-top:10px">
    <div class="lib" id="lib"></div>
+   <div class="hrow" style="margin-top:18px"><h3>Built-in models</h3><span class="count" id="catCount"></span></div>
+   <p class="fine" style="margin:0 0 8px">Tools, furniture, warehouse and hospital items made from simple shapes. They work in any Gazebo, no files needed.</p>
+   <div id="catChips" class="chips"></div>
+   <div class="lib" id="cat"></div>
    <div id="worlds"></div>
    <div id="folders"></div>
    <button id="libClear" class="ghost danger" style="margin-top:14px"><svg class="i"><use href="#i-trash"/></svg>Clear library</button>
@@ -1538,10 +1543,11 @@ function meshUri(p) {                                // how a library mesh is re
   return p.startsWith('files/') ? 'meshes/' + p.slice(6) : p.split('/').slice(-2).join('/');
 }
 function addAsset(id, at) {
-  const a = assets.get(id); if (!a) return;
+  const a = assets.get(id) || CAT.get(id); if (!a) return;
   const go = () => edit(() => {
     const [x, y] = at || [orbit.target.x, orbit.target.y];
     let xml;
+    if (a.parts) { const name = uniqueTopName(a.key); insertPretty(container(), doc.importNode(parseXml(catXml(a, name, x, y)).documentElement, true)); return { select: name }; }
     if (a.kind === 'model') {
       const name = uniqueTopName(a.uri.slice(8).replace(/[^\w.-]+/g, '_'));
       xml = `<include><uri>${esc(a.uri)}</uri><name>${name}</name><pose>${fmtList([x, y, 0, 0, 0, 0])}</pose></include>`;
@@ -1565,6 +1571,128 @@ $('#libClear').onclick = async () => {
   if (!confirm('Remove every model, mesh and file from the library? Saved worlds are kept.')) return;
   await Promise.all([DB.clear('files'), DB.clear('assets'), DB.put('meta', 'roots', [])]); location.reload();
 };
+
+// ---- built-in models: made only of boxes, cylinders and spheres, so they load in any Gazebo without mesh files
+const CATALOG = (() => {
+const PI2 = Math.PI / 2;
+const COL = { wood: '0.55 0.38 0.22', dark: '0.32 0.22 0.14', light: '0.78 0.66 0.48', metal: '0.62 0.64 0.67', steel: '0.42 0.44 0.47', black: '0.08 0.08 0.09',
+  red: '0.78 0.12 0.1', white: '0.92 0.92 0.9', grey: '0.5 0.5 0.52', blue: '0.15 0.35 0.7', green: '0.2 0.55 0.3', yellow: '0.95 0.75 0.1', orange: '0.95 0.45 0.08',
+  card: '0.72 0.55 0.36', fabric: '0.35 0.4 0.5', teal: '0.2 0.55 0.6', cream: '0.88 0.84 0.74', glass: '0.6 0.8 0.95', screen: '0.05 0.07 0.1', leaf: '0.2 0.5 0.22' };
+const B = (sx, sy, sz, x, y, z, c, r) => ({ g: `<box><size>${fmtList([sx, sy, sz])}</size></box>`, p: [x, y, z, ...(r || [0, 0, 0])], c });
+const C = (rad, len, x, y, z, c, r) => ({ g: `<cylinder><radius>${rad}</radius><length>${len}</length></cylinder>`, p: [x, y, z, ...(r || [0, 0, 0])], c });
+const S = (rad, x, y, z, c) => ({ g: `<sphere><radius>${rad}</radius></sphere>`, p: [x, y, z, 0, 0, 0], c });
+const legs = (w, d, h, t, c, inset = 0) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => B(t, t, h, i * (w / 2 - t / 2 - inset), j * (d / 2 - t / 2 - inset), h / 2, c));
+const tableOf = (w, d, h, c) => [B(w, d, .04, 0, 0, h - .02, c), ...legs(w, d, h - .04, .05, c, .03)];
+const shelves = (w, d, h, n, c) => [B(.02, d, h, -w / 2 + .01, 0, h / 2, c), B(.02, d, h, w / 2 - .01, 0, h / 2, c), B(w, .01, h, 0, d / 2 - .005, h / 2, c),
+  ...Array.from({ length: n + 1 }, (_, i) => B(w, d, .02, 0, 0, .05 + i * (h - .06) / n, c))];
+const wheel = (rad, x, y, z, c = COL.black, w = .04) => C(rad, w, x, y, z, c, [PI2, 0, 0]);
+const chairOf = c => [B(.44, .44, .04, 0, 0, .45, c), ...legs(.44, .44, .43, .035, c), B(.44, .03, .45, 0, .205, .69, c)];
+return [
+  ['Workshop tools', {
+    workbench: ['Workbench', [...tableOf(1.8, .75, .9, COL.wood), B(1.7, .65, .02, 0, 0, .2, COL.dark), B(1.8, .02, .5, 0, .365, 1.15, COL.light)]],
+    toolbox: ['Toolbox', [B(.5, .24, .2, 0, 0, .1, COL.red), B(.5, .24, .02, 0, 0, .21, COL.black), C(.012, .3, 0, 0, .26, COL.black, [0, PI2, 0]), B(.02, .02, .05, -.15, 0, .235, COL.black), B(.02, .02, .05, .15, 0, .235, COL.black)]],
+    tool_cabinet: ['Tool cabinet', [B(.7, .46, .95, 0, 0, .55, COL.red), ...[.25, .45, .65, .85].map(z => B(.6, .01, .012, 0, -.235, z, COL.steel)), B(.72, .48, .03, 0, 0, 1.04, COL.black),
+      ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => S(.04, i * .3, j * .19, .04, COL.black))]],
+    hammer: ['Hammer', [C(.014, .32, 0, 0, .016, COL.wood, [0, PI2, 0]), B(.03, .11, .03, .17, 0, .016, COL.steel)]],
+    wrench: ['Wrench', [B(.22, .025, .008, 0, 0, .004, COL.metal), C(.025, .008, .12, 0, .004, COL.metal), C(.02, .008, -.12, 0, .004, COL.metal)]],
+    screwdriver: ['Screwdriver', [C(.016, .1, -.05, 0, .016, COL.yellow, [0, PI2, 0]), C(.0035, .13, .065, 0, .016, COL.metal, [0, PI2, 0])]],
+    power_drill: ['Power drill', [B(.2, .06, .07, 0, 0, .2, COL.orange), B(.05, .055, .14, -.04, 0, .1, COL.black), B(.09, .08, .06, -.04, 0, .03, COL.black), C(.016, .06, .13, 0, .2, COL.steel, [0, PI2, 0]), C(.004, .07, .19, 0, .2, COL.metal, [0, PI2, 0])]],
+    bench_vise: ['Bench vise', [B(.18, .14, .04, 0, 0, .02, COL.blue), B(.08, .1, .12, -.04, 0, .1, COL.blue), B(.04, .12, .06, .04, 0, .13, COL.blue), B(.02, .12, .05, 0, 0, .14, COL.steel), C(.008, .2, .12, 0, .1, COL.metal, [0, PI2, 0])]],
+    pegboard: ['Pegboard with tools', [B(1.2, .02, .8, 0, 0, 1.4, COL.light), B(.03, .02, .25, -.4, -.03, 1.45, COL.steel), B(.2, .02, .025, -.15, -.03, 1.5, COL.metal), C(.014, .24, .15, -.03, 1.4, COL.wood), C(.016, .12, .4, -.03, 1.45, COL.yellow)]],
+    tool_shelf: ['Tool shelf', [...shelves(1, .4, 1.8, 4, COL.steel), B(.45, .3, .2, -.2, 0, .6, COL.blue), B(.3, .3, .18, .25, 0, 1.05, COL.red), B(.4, .3, .25, .1, 0, 1.52, COL.yellow)]],
+  }],
+  ['Furniture', {
+    table: ['Table', tableOf(1.2, .8, .75, COL.wood)],
+    dining_table: ['Dining table', tableOf(1.8, .9, .75, COL.dark)],
+    chair: ['Chair', chairOf(COL.wood)],
+    office_chair: ['Office chair', [B(.5, .5, .08, 0, 0, .5, COL.black), B(.48, .06, .55, 0, .24, .85, COL.black), C(.025, .4, 0, 0, .25, COL.steel),
+      ...[0, 1, 2, 3, 4].map(i => B(.3, .04, .03, .15 * Math.cos(i * 1.2566), .15 * Math.sin(i * 1.2566), .06, COL.steel, [0, 0, i * 1.2566])),
+      ...[0, 1, 2, 3, 4].map(i => S(.03, .3 * Math.cos(i * 1.2566), .3 * Math.sin(i * 1.2566), .03, COL.black))]],
+    coffee_table: ['Coffee table', tableOf(1, .55, .42, COL.dark)],
+    sofa: ['Sofa', [B(2, .9, .42, 0, 0, .21, COL.fabric), B(2, .2, .45, 0, .35, .645, COL.fabric), B(.18, .9, .25, -.91, 0, .545, COL.fabric), B(.18, .9, .25, .91, 0, .545, COL.fabric),
+      ...[-.55, 0, .55].map(x => B(.58, .65, .1, x, -.07, .47, COL.teal))]],
+    double_bed: ['Double bed', [B(1.6, 2, .3, 0, 0, .2, COL.dark), B(1.55, 1.95, .2, 0, 0, .45, COL.white), B(1.6, .06, 1, 0, 1, .5, COL.dark), B(.55, .35, .12, -.38, .75, .6, COL.cream), B(.55, .35, .12, .38, .75, .6, COL.cream), B(1.55, 1.2, .03, 0, -.35, .565, COL.blue)]],
+    single_bed: ['Single bed', [B(.95, 2, .3, 0, 0, .2, COL.wood), B(.9, 1.95, .18, 0, 0, .44, COL.white), B(.95, .05, .85, 0, 1, .425, COL.wood), B(.55, .35, .12, 0, .75, .59, COL.cream)]],
+    wardrobe: ['Wardrobe', [B(1.2, .6, 2, 0, 0, 1, COL.light), B(.01, .02, 1.9, 0, -.305, 1, COL.dark), C(.01, .25, -.05, -.32, 1.1, COL.metal), C(.01, .25, .05, -.32, 1.1, COL.metal)]],
+    bookshelf: ['Bookshelf', [...shelves(.9, .3, 1.8, 4, COL.wood), ...[[.06, -.2, COL.red], [.5, -.35, COL.blue], [.9, 0, COL.green], [1.35, .25, COL.yellow]].map(([z, x, c]) => B(.35, .2, .26, x, 0, z + .2, c))]],
+    cabinet: ['Cabinet', [B(.8, .45, .85, 0, 0, .425, COL.light), B(.01, .01, .8, 0, -.23, .425, COL.dark), B(.82, .47, .03, 0, 0, .865, COL.dark)]],
+    tv_unit: ['TV and stand', [B(1.6, .4, .45, 0, 0, .225, COL.dark), B(1.25, .05, .72, 0, 0, .9, COL.screen), B(.3, .2, .02, 0, 0, .46, COL.black), B(.05, .03, .1, 0, 0, .52, COL.black)]],
+    kitchen_counter: ['Kitchen counter', [B(2.4, .6, .86, 0, 0, .43, COL.white), B(2.44, .64, .04, 0, 0, .88, COL.grey), B(.5, .4, .02, .6, 0, .905, COL.metal), C(.015, .25, .6, .22, 1.03, COL.metal)]],
+    fridge: ['Fridge', [B(.7, .7, 1.8, 0, 0, .9, COL.white), B(.7, .01, .01, 0, -.355, 1.2, COL.grey), B(.03, .03, .4, .28, -.37, 1.5, COL.metal), B(.03, .03, .3, .28, -.37, .9, COL.metal)]],
+    door: ['Door with frame', [B(.08, .12, 2.15, -.5, 0, 1.075, COL.white), B(.08, .12, 2.15, .5, 0, 1.075, COL.white), B(1.08, .12, .08, 0, 0, 2.11, COL.white), B(.9, .04, 2.05, 0, 0, 1.03, COL.wood), S(.03, .35, -.05, 1, COL.metal)]],
+    floor_lamp: ['Floor lamp', [C(.15, .03, 0, 0, .015, COL.black), C(.012, 1.5, 0, 0, .78, COL.metal), C(.18, .25, 0, 0, 1.6, COL.cream)]],
+  }],
+  ['Warehouse and industrial', {
+    pallet_rack: ['Pallet rack', [...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => B(.08, .08, 3, i * 1.3, j * .5, 1.5, COL.blue)),
+      ...[.15, 1.15, 2.15].flatMap(z => [B(2.7, .06, .12, 0, .5, z, COL.orange), B(2.7, .06, .12, 0, -.5, z, COL.orange)]),
+      B(1.1, 1, .6, -.65, 0, 1.51, COL.card), B(1.1, 1, .8, .65, 0, .61, COL.card)]],
+    pallet: ['Pallet', [...[-.5, 0, .5].map(x => B(.1, 1, .1, x, 0, .05, COL.light)), ...[-.42, -.14, .14, .42].map(y => B(1.2, .14, .022, 0, y, .111, COL.light))]],
+    cardboard_box: ['Cardboard box', [B(.5, .4, .4, 0, 0, .2, COL.card), B(.5, .06, .003, 0, 0, .401, COL.yellow)]],
+    box_stack: ['Stack of boxes', [B(.6, .5, .45, 0, 0, .225, COL.card), B(.6, .5, .45, .62, 0, .225, COL.card), B(.6, .5, .45, .3, 0, .675, COL.card), B(.4, .35, .3, .3, 0, 1.05, COL.card)]],
+    traffic_cone: ['Traffic cone', [B(.38, .38, .03, 0, 0, .015, COL.black), C(.13, .2, 0, 0, .13, COL.orange), C(.1, .14, 0, 0, .3, COL.white), C(.07, .16, 0, 0, .45, COL.orange), C(.04, .1, 0, 0, .58, COL.orange)]],
+    barrier: ['Barrier', [B(.08, .4, .04, -.9, 0, .02, COL.black), B(.08, .4, .04, .9, 0, .02, COL.black), C(.025, 1, -.9, 0, .5, COL.yellow), C(.025, 1, .9, 0, .5, COL.yellow),
+      ...[-.6, -.2, .2, .6].map((x, i) => B(.4, .04, .15, x, 0, .9, i % 2 ? COL.black : COL.yellow))]],
+    conveyor: ['Conveyor belt', [B(3, .6, .05, 0, 0, .78, COL.black), B(3, .06, .12, 0, .33, .78, COL.steel), B(3, .06, .12, 0, -.33, .78, COL.steel),
+      ...[-1.4, 1.4].flatMap(x => [B(.06, .06, .72, x, .3, .36, COL.steel), B(.06, .06, .72, x, -.3, .36, COL.steel)]), C(.06, .62, -1.5, 0, .76, COL.metal, [PI2, 0, 0]), C(.06, .62, 1.5, 0, .76, COL.metal, [PI2, 0, 0])]],
+    drum: ['Oil drum', [C(.29, .88, 0, 0, .44, COL.blue), C(.295, .03, 0, 0, .3, COL.steel), C(.295, .03, 0, 0, .6, COL.steel)]],
+    charging_dock: ['Robot charging dock', [B(.4, .1, .35, 0, 0, .175, COL.black), B(.4, .3, .02, 0, -.15, .01, COL.grey), B(.08, .02, .04, -.08, -.055, .08, COL.metal), B(.08, .02, .04, .08, -.055, .08, COL.metal), B(.2, .01, .04, 0, -.051, .28, COL.green)]],
+    bollard: ['Bollard', [C(.1, 1, 0, 0, .5, COL.yellow), C(.102, .06, 0, 0, .85, COL.black), C(.102, .06, 0, 0, .7, COL.black)]],
+    shelf_unit: ['Storage shelf', [...shelves(1.2, .5, 2, 4, COL.metal), B(.5, .4, .3, -.3, 0, .22, COL.card), B(.5, .4, .3, .3, 0, .71, COL.card), B(.5, .4, .3, -.2, 0, 1.2, COL.card)]],
+    wall_segment: ['Wall (2 m)', [B(2, .15, 2.5, 0, 0, 1.25, COL.cream)]],
+  }],
+  ['Hospital and office', {
+    hospital_bed: ['Hospital bed', [B(.95, 2.05, .08, 0, 0, .55, COL.steel), B(.9, 2, .14, 0, 0, .66, COL.white), B(.95, .05, .5, 0, 1.02, .75, COL.teal), B(.95, .05, .35, 0, -1.02, .68, COL.teal),
+      B(.03, 1, .25, -.49, .2, .8, COL.metal), B(.03, 1, .25, .49, .2, .8, COL.metal), ...legs(.9, 1.95, .5, .04, COL.steel), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => S(.05, i * .42, j * .94, .05, COL.black))]],
+    iv_stand: ['IV stand', [...[0, 1, 2, 3, 4].map(i => B(.28, .03, .02, .14 * Math.cos(i * 1.2566), .14 * Math.sin(i * 1.2566), .06, COL.metal, [0, 0, i * 1.2566])), C(.012, 1.9, 0, 0, 1.02, COL.metal), B(.3, .012, .012, 0, 0, 1.95, COL.metal), B(.1, .03, .18, .12, 0, 1.78, COL.glass)]],
+    medical_cart: ['Medical cart', [B(.6, .45, .8, 0, 0, .52, COL.white), ...[.35, .55, .75].map(z => B(.55, .01, .015, 0, -.23, z, COL.teal)), B(.62, .47, .03, 0, 0, .935, COL.teal), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([i, j]) => S(.05, i * .25, j * .18, .05, COL.black))]],
+    wheelchair: ['Wheelchair', [B(.45, .45, .04, 0, 0, .5, COL.black), B(.45, .03, .45, 0, .23, .75, COL.black), wheel(.3, -.27, .1, .3, COL.steel, .03), wheel(.3, .27, .1, .3, COL.steel, .03),
+      ...[-.2, .2].map(x => S(.06, x, -.25, .06, COL.black)), B(.03, .5, .03, -.25, 0, .7, COL.metal), B(.03, .5, .03, .25, 0, .7, COL.metal)]],
+    desk: ['Office desk', [B(1.4, .7, .04, 0, 0, .73, COL.light), B(.03, .7, .71, -.685, 0, .355, COL.grey), B(.03, .7, .71, .685, 0, .355, COL.grey), B(.4, .6, .6, .45, 0, .35, COL.grey)]],
+    computer: ['Computer', [B(.55, .03, .33, 0, .1, .28, COL.screen), B(.04, .04, .1, 0, .12, .07, COL.black), B(.2, .15, .01, 0, .12, .005, COL.black), B(.42, .14, .02, 0, -.12, .01, COL.grey), B(.06, .1, .02, .28, -.12, .01, COL.grey)]],
+    whiteboard: ['Whiteboard', [B(1.8, .03, 1.1, 0, 0, 1.45, COL.white), B(1.84, .05, .03, 0, 0, .9, COL.metal), B(1.84, .05, .03, 0, 0, 2, COL.metal), B(1.8, .08, .02, 0, -.04, .9, COL.metal)]],
+    reception: ['Reception counter', [B(2.4, .6, 1.05, 0, 0, .525, COL.white), B(2.5, .35, .04, 0, -.15, 1.07, COL.dark), B(2.4, .02, .2, 0, -.31, .8, COL.teal)]],
+    bench: ['Waiting bench', [B(1.6, .45, .05, 0, 0, .45, COL.teal), B(1.6, .05, .4, 0, .22, .7, COL.teal), ...legs(1.5, .4, .43, .04, COL.steel)]],
+    plant: ['Potted plant', [C(.16, .35, 0, 0, .175, COL.dark), S(.28, 0, 0, .62, COL.leaf), S(.2, .12, .08, .85, COL.leaf)]],
+    dustbin: ['Dustbin', [C(.16, .45, 0, 0, .225, COL.steel), C(.165, .03, 0, 0, .46, COL.black)]],
+    meeting_table: ['Meeting table', [...tableOf(2.4, 1.1, .75, COL.light), ...[-.8, 0, .8].flatMap(x => [chairOf(COL.black).map(p => ({ ...p, p: [p.p[0] + x, p.p[1] - .85, p.p[2], 0, 0, 0] })), chairOf(COL.black).map(p => ({ ...p, p: [-(p.p[0]) + x, -(p.p[1]) + .85, p.p[2], 0, 0, Math.PI] }))].flat())]],
+  }],
+];
+})();
+const CAT = new Map(); for (const [cat, items] of CATALOG) for (const [key, [name, parts]] of Object.entries(items)) CAT.set('cat:' + key, { key, name, cat, parts, thumb: null });
+function catXml(it, name, x, y) {
+  const body = it.parts.map((q, i) => { const g = `<pose>${fmtList(q.p)}</pose><geometry>${q.g}</geometry>`;
+    return `<collision name="part_${i}_collision">${g}</collision><visual name="part_${i}">${g}<material><ambient>${q.c} 1</ambient><diffuse>${q.c} 1</diffuse></material></visual>`; }).join('');
+  return `<model name="${name}"><static>true</static><pose>${fmtList([x, y, 0, 0, 0, 0])}</pose><link name="link">${body}</link></model>`;
+}
+let catGroup = '', catBusy = false;
+function renderCatalog() {
+  const box = $('#cat'); if (!box) return;
+  const q = ($('#libFilter').value || '').toLowerCase();
+  $('#catChips').innerHTML = ['', ...CATALOG.map(c => c[0])].map(c => `<button type="button" class="chip${c === catGroup ? ' on' : ''}" data-cg="${esc(c)}">${c ? esc(c) : 'All'}</button>`).join('');
+  $('#catCount').textContent = CAT.size + ' items';
+  const list = [...CAT].filter(([, it]) => (!catGroup || it.cat === catGroup) && (!q || (it.name + ' ' + it.cat).toLowerCase().includes(q)));
+  box.innerHTML = list.map(([id, it]) => `<div class="card" draggable="true" data-asset="${id}" title="${esc(it.name)}\nClick to add to the world, or drag it into the view">
+      ${it.thumb ? `<img src="${it.thumb}" alt="">` : '<div class="ph0"><span class="spin"></span></div>'}<div class="cn">${esc(it.name)}</div><div class="ck">${esc(it.cat)}</div></div>`).join('')
+    || '<div class="fine" style="grid-column:1/-1">Nothing matches.</div>';
+  catThumbs();
+}
+async function catThumbs() {                         // pictures are drawn once per visit; they're cheap, nothing to store
+  if (catBusy) return; catBusy = true;
+  try {
+    for (const it of CAT.values()) {
+      if (it.thumb) continue;
+      const g = new THREE.Group(); buildNode(await modelNode(parseXml(catXml(it, it.key, 0, 0)).documentElement, false), g, '__thumb');
+      it.thumb = shoot(g) || '';
+      const ph = $('#cat').querySelector(`[data-asset="cat:${it.key}"] .ph0`);
+      if (ph) ph.outerHTML = it.thumb ? `<img src="${it.thumb}" alt="">` : `<div class="ph0">${icon('cube')}</div>`;
+      await new Promise(r => setTimeout(r, 0));
+    }
+  } catch (e) { console.warn('catalog thumbnail', e); } finally { catBusy = false; }
+}
+$('#catChips').onclick = e => { const c = e.target.closest('[data-cg]'); if (c) { catGroup = c.dataset.cg; renderCatalog(); } };
+$('#cat').addEventListener('click', e => { const c = e.target.closest('[data-asset]'); if (c) addAsset(c.dataset.asset); });
+$('#cat').addEventListener('dragstart', e => { const c = e.target.closest('[data-asset]'); if (c) { e.dataTransfer.setData('application/x-gwe-asset', c.dataset.asset); e.dataTransfer.effectAllowed = 'copy'; } });
+$('#libFilter').addEventListener('input', renderCatalog);
 
 // ---- saved worlds
 const ago = t => { const s = (Date.now() - t) / 1000; return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : new Date(t).toLocaleDateString(); };
@@ -2245,6 +2373,7 @@ $('#ePaste').onclick = pasteXml;
 $('#eWalls').onclick = () => newWorld('walls_world.world', true);
 $('#bWalls').onclick = () => WALL.on ? stopWalls() : startWalls();
 document.querySelectorAll('.tabs [data-tab]').forEach(b => b.onclick = () => {
+  if (b.dataset.tab === 'lib') renderCatalog();
   document.querySelectorAll('.tabs [data-tab]').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== b.dataset.tab);
 });
