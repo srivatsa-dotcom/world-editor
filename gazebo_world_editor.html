@@ -303,7 +303,7 @@ body.walling #view canvas{cursor:crosshair}
     </div>
    </section>
    <section><div class="hrow"><h3>Scene</h3><span class="count" id="count"></span></div>
-    <input id="filter" type="search" placeholder="Filter by name" aria-label="Filter scene by name"><div id="list"></div>
+    <input id="filter" type="search" autocomplete="off" placeholder="Filter by name" aria-label="Filter scene by name"><div id="list"></div>
    </section>
    <div id="warns"></div>
   </div>
@@ -312,7 +312,7 @@ body.walling #view canvas{cursor:crosshair}
    <p class="fine" style="margin:0 0 10px">Models and meshes you add stay here, with a picture, <span class="acctOnly">in your account</span><span class="localOnly">even after you close the page</span>. Click one to add it to the world or drag it into the view.</p>
    <div class="btns"><button id="lFolder"><svg class="i"><use href="#i-folder"/></svg>Add folder</button><button id="lMeshes"><svg class="i"><use href="#i-cube"/></svg>Add meshes</button><button id="lZip"><svg class="i"><use href="#i-zip"/></svg>Add .zip</button></div>
    <div id="libProg"></div>
-   <input id="libFilter" type="search" placeholder="Search the library" aria-label="Search the library" style="margin-top:10px">
+   <input id="libFilter" type="search" autocomplete="off" placeholder="Search the library" aria-label="Search the library" style="margin-top:10px">
    <div class="lib" id="lib"></div>
    <div class="hrow" style="margin-top:18px"><h3>Built-in models</h3><span class="count" id="catCount"></span></div>
    <p class="fine" style="margin:0 0 8px">Tools, furniture, warehouse and hospital items made from simple shapes. They work in any Gazebo, no files needed.</p>
@@ -338,7 +338,7 @@ body.walling #view canvas{cursor:crosshair}
   <section id="chat" hidden aria-label="Room builder">
    <header><div><b>Room builder</b><small>Describe the rooms, I draw the walls</small></div><button class="icon ghost" id="chatClose" title="Close" aria-label="Close room builder"><svg class="i" style="transform:rotate(45deg)"><use href="#i-plus"/></svg></button></header>
    <div id="aiBar"><label for="aiProv">Designer</label><select id="aiProv"><option value="">Built-in (free)</option><option value="claude">Claude</option><option value="openai">ChatGPT</option><option value="gemini">Gemini (free tier)</option></select>
-    <span id="aiKeys" hidden><input id="aiKey" type="password" placeholder="Paste your API key" autocomplete="off" aria-label="API key"><input id="aiModel" aria-label="Model" style="flex:0 1 120px"><span class="note">Your key stays in this browser and is sent only to <span id="aiWho"></span>. <a id="aiGet" target="_blank" rel="noopener">Get a key</a></span></span></div>
+    <span id="aiKeys" hidden><input id="aiKey" type="text" spellcheck="false" style="-webkit-text-security:disc" placeholder="Paste your API key" autocomplete="off" aria-label="API key"><input id="aiModel" aria-label="Model" style="flex:0 1 120px"><span class="note">Your key stays in this browser and is sent only to <span id="aiWho"></span>. <a id="aiGet" target="_blank" rel="noopener">Get a key</a></span></span></div>
    <div id="chatLog" role="log" aria-live="polite"></div>
    <div id="chatChips"></div>
    <form id="chatForm"><input id="chatIn" placeholder="Type your answer…" autocomplete="off" aria-label="Message"><button class="primary" type="submit">Send</button></form>
@@ -2288,7 +2288,7 @@ async function aiAsk(msgs) {
   if (!key) throw new Error(`paste your ${AI_P[p].who} API key above first`);
   let r, j;
   if (p === 'claude') {
-    r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key,
+    r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: AbortSignal.timeout(120000), headers: { 'content-type': 'application/json', 'x-api-key': key,
       'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
       body: JSON.stringify({ model, max_tokens: 8000, system: AI_SYS, messages: msgs }) });
     j = await r.json().catch(() => ({}));
@@ -2296,7 +2296,7 @@ async function aiAsk(msgs) {
     return j.content?.map(c => c.text || '').join('') || '';
   }
   if (p === 'gemini') {
-    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST',
+    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', signal: AbortSignal.timeout(120000),
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({ systemInstruction: { parts: [{ text: AI_SYS }] }, generationConfig: { responseMimeType: 'application/json' },
         contents: msgs.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) }) });
@@ -2304,7 +2304,7 @@ async function aiAsk(msgs) {
     if (!r.ok) throw new Error(j.error?.message || `Google returned ${r.status}`);
     return j.candidates?.[0]?.content?.parts?.map(x => x.text || '').join('') || '';
   }
-  r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+  r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', signal: AbortSignal.timeout(120000), headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
     body: JSON.stringify({ model, messages: [{ role: 'system', content: AI_SYS }, ...msgs], response_format: { type: 'json_object' } }) });
   j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error?.message || `OpenAI returned ${r.status}`);
@@ -2331,7 +2331,7 @@ function aiPlan(P) {                                // model's JSON -> {rects, o
 async function aiHandle(text) {
   CH.msgs.push({ role: 'user', content: text });
   const wait = document.createElement('div'); wait.className = 'msg bot'; wait.textContent = `${AI_NAME[AI.prov]} is designing…`;
-  $('#chatLog').append(wait); $('#chatLog').scrollTop = 1e9; $('#chatIn').disabled = true;
+  $('#chatLog').append(wait); $('#chatChips').innerHTML = ''; $('#chatLog').scrollTop = 1e9; $('#chatIn').disabled = true;
   try {
     const raw = await aiAsk(CH.msgs);
     CH.msgs.push({ role: 'assistant', content: raw });
@@ -2345,7 +2345,7 @@ async function aiHandle(text) {
     chatSay(esc(String(out.reply || 'Done.')).replace(/\n/g, '<br>') + note, (Array.isArray(out.chips) ? out.chips : []).slice(0, 3).map(String));
   } catch (e) {
     wait.remove(); CH.msgs.pop();
-    chatSay('Could not reach the AI: ' + esc(e.message) + (/fetch/i.test(e.message) ? ' (check your internet connection)' : ''), ['Start over']);
+    chatSay(e.name === 'TimeoutError' ? 'The AI took more than 2 minutes to answer. Try again, or ask for something smaller.' : 'Could not reach the AI: ' + esc(e.message) + (/fetch/i.test(e.message) ? ' (check your internet connection)' : ''), ['Start over']);
   } finally { $('#chatIn').disabled = false; $('#chatIn').focus(); }
 }
 function aiUi() {
