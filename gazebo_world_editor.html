@@ -164,6 +164,10 @@ body.dragging #dragcover{display:flex}
 #chatForm input{flex:1;background:var(--deck);color:var(--text);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font:500 13.5px var(--f)}
 #chatForm input:focus{border-color:var(--red);outline:none}
 #bChat.on{border-color:var(--red);color:var(--text)}
+#aiBar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:12px;color:var(--mute);align-items:center}
+#aiBar select,#aiBar input{background:var(--deck);color:var(--text);border:1px solid var(--line2);border-radius:7px;padding:5px 7px;font:500 12.5px var(--f)}
+#aiBar input{flex:1;min-width:0}#aiBar input:focus,#aiBar select:focus{border-color:var(--red);outline:none}
+#aiKeys{display:contents}#aiKeys[hidden]{display:none}#aiBar a{color:var(--steel)}#aiBar .note{flex-basis:100%}
 /* ---------- account */
 body:not(.signed) .acctOnly,body.signed .localOnly{display:none}
 #acct{position:relative;margin-left:4px}
@@ -328,6 +332,8 @@ body.walling #view canvas{cursor:crosshair}
   <div id="toast" role="status"></div>
   <section id="chat" hidden aria-label="Room builder">
    <header><div><b>Room builder</b><small>Describe the rooms, I draw the walls</small></div><button class="icon ghost" id="chatClose" title="Close" aria-label="Close room builder"><svg class="i" style="transform:rotate(45deg)"><use href="#i-plus"/></svg></button></header>
+   <div id="aiBar"><label for="aiProv">Designer</label><select id="aiProv"><option value="">Built-in (free)</option><option value="claude">Claude</option><option value="openai">ChatGPT</option></select>
+    <span id="aiKeys" hidden><input id="aiKey" type="password" placeholder="Paste your API key" autocomplete="off" aria-label="API key"><input id="aiModel" aria-label="Model" style="flex:0 1 120px"><span class="note">Your key stays in this browser and is sent only to <span id="aiWho"></span>. <a id="aiGet" target="_blank" rel="noopener">Get a key</a></span></span></div>
    <div id="chatLog" role="log" aria-live="polite"></div>
    <div id="chatChips"></div>
    <form id="chatForm"><input id="chatIn" placeholder="Type your answer…" autocomplete="off" aria-label="Message"><button class="primary" type="submit">Send</button></form>
@@ -1907,7 +1913,7 @@ if (ACCOUNT) {
 
 // =====================================================================  room builder chat: describe rooms, get walls
 const FT = .3048;
-const CH = { step: 'type', spec: null, model: null };
+const CH = { step: 'type', spec: null, model: null, msgs: [] };
 const WORD_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, single: 1 };
 const KINDS = [
   [/\b(home|house|flat|apartment|villa|bhk)\b/, 'home', 'Bedroom'], [/\boffice|cabin/, 'office', 'Cabin'],
@@ -2022,7 +2028,7 @@ function planBoxes({ rects, ops }, H, T) {                // union of room outli
   return boxes;
 }
 function planXml(name, s) {
-  const plan = planLayout(s);
+  const plan = s.plan || planLayout(s);
   const xs = plan.rects.flatMap(r => [r.x0, r.x1]), ys = plan.rects.flatMap(r => [r.y0, r.y1]);
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
   const col = new THREE.Color(WALL.color), o = {}; col.getRGB(o, THREE.SRGBColorSpace);
@@ -2045,7 +2051,8 @@ function chatSay(text, chips = []) {
 }
 function chatUser(text) { const d = document.createElement('div'); d.className = 'msg me'; d.textContent = text; $('#chatLog').append(d); $('#chatLog').scrollTop = 1e9; }
 function chatStart() {
-  CH.step = 'type'; CH.spec = newSpec(); CH.model = null; $('#chatLog').innerHTML = '';
+  CH.step = 'type'; CH.spec = newSpec(); CH.model = null; CH.msgs = []; $('#chatLog').innerHTML = '';
+  if (AI.prov) return chatSay(`${AI.prov === 'claude' ? 'Claude' : 'ChatGPT'} is your designer now. Describe the place in your own words: rooms, sizes, style, anything. It can also change the layout afterwards.`, ['A 3BHK home with a big living room', 'An office with 6 cabins and a meeting room', 'A hospital ward for a delivery robot']);
   chatSay('Hi! Describe the place you want and I will draw its walls. What kind of environment is it?', ['A home', 'An office', 'Classrooms', 'A hospital ward']);
 }
 const YES = /^(y|yes|yeah|yep|sure|ok|okay|haan?|ji|go|build|do it|correct|right)\b/, NO = /^(n|no|nope|nah|not)\b/;
@@ -2065,21 +2072,23 @@ function chatNext() {
   }
   CH.step = 'confirm'; chatBuild();
 }
-function chatBuild() {
-  const s = CH.spec;
-  if (s.doors === null) s.doors = true; if (s.windows === null) s.windows = true; if (s.bath === null) s.bath = false;
-  const label = s.type === 'home' ? `home_${s.rooms.length}bhk` : `${s.type}_${s.rooms.length}_rooms`;
-  let ok = true;
+function placeModel(label, makeXml) {             // new world for a new layout, same model replaced (undoable) on edits
   const go = () => edit(() => {
     const old = CH.model && kids(container()).find(c => c.getAttribute('name') === CH.model);
     const name = old ? CH.model : uniqueTopName(label);
-    const el = doc.importNode(parseXml(planXml(name, s)).documentElement, true);
+    const el = doc.importNode(parseXml(makeXml(name)).documentElement, true);
     if (old) { const { inner, unit } = layout(old.parentNode); reindent(el, levelOf(inner, unit), unit); old.parentNode.replaceChild(el, old); }
     else insertPretty(container(), el);
     CH.model = name; return { select: name };
   });
-  try { if (!doc || !CH.model || !kids(container()).some(c => c.getAttribute('name') === CH.model)) { CH.model = null; newWorld(label + '.world'); } go(); } catch (e) { ok = false; chatSay('Sorry, I could not build that: ' + esc(e.message)); }
-  if (!ok) return;
+  try { if (!doc || !CH.model || !kids(container()).some(c => c.getAttribute('name') === CH.model)) { CH.model = null; newWorld(label + '.world'); } go(); return true; }
+  catch (e) { chatSay('Sorry, I could not build that: ' + esc(e.message)); return false; }
+}
+function chatBuild() {
+  const s = CH.spec;
+  if (s.doors === null) s.doors = true; if (s.windows === null) s.windows = true; if (s.bath === null) s.bath = false;
+  const label = s.type === 'home' ? `home_${s.rooms.length}bhk` : `${s.type}_${s.rooms.length}_rooms`;
+  if (!placeModel(label, name => planXml(name, s))) return;
   setTimeout(frameBesideChat, 500);
   const parts = [...s.rooms.map(r => fmtRoom(r) + (s.bath && !/study|kitchen|living|store/i.test(r.name) ? ' + bathroom' : '')),
     s.type === 'home' ? `Living room and kitchen in front (${s.living ? 'your size' : 'about 12 ft deep'})` : 'A corridor in front'];
@@ -2101,6 +2110,7 @@ function chatHandle(text) {
   chatUser(t);
   const s = CH.spec, low = t.toLowerCase();
   if (/^(start over|restart|reset|new)\b/.test(low)) return chatStart();
+  if (AI.prov) return aiHandle(t);
   if (CH.step === 'edit') {
     if (/\b(rebuild|build)\b/.test(low) && !SIZE_RE.test(low)) return chatBuild();
     SIZE_RE.lastIndex = 0;
@@ -2125,6 +2135,90 @@ function chatHandle(text) {
   if (CH.step === 'type' && !s.type) return chatSay('Sorry, I did not get the kind of place. Is it a home, an office, classrooms, a hospital ward or a lab?', ['A home', 'An office', 'Classrooms']);
   chatNext();
 }
+// ---- AI designer: Claude or ChatGPT with the user's own API key, called straight from the browser
+const AI_P = {
+  claude: { who: 'Anthropic', get: 'https://console.anthropic.com/settings/keys', model: 'claude-sonnet-5-5' },
+  openai: { who: 'OpenAI', get: 'https://platform.openai.com/api-keys', model: 'chat-latest' },
+};
+const AI = { prov: '', keys: {}, models: {} };
+try { Object.assign(AI, JSON.parse(localStorage.getItem('gwe.ai') || '{}')); } catch {}
+const aiSave = () => { try { localStorage.setItem('gwe.ai', JSON.stringify(AI)); } catch {} };
+const AI_SYS = `You design indoor environments (homes, offices, hospitals, labs, warehouses...) as wall floor plans for a Gazebo robot simulator.
+Talk with the user like an architect: ask short questions when something important is missing (type of place, rooms, sizes), otherwise design it. Be creative and practical: sensible room adjacency, corridors wide enough for a robot (>= 1.2 m), doors on every room, windows on outer walls.
+ALWAYS answer with ONE JSON object only, no markdown:
+{"reply": "short message to the user (plain text)", "chips": ["up to 3 short suggested replies"], "plan": null or PLAN}
+PLAN = {"name": "snake_case_name", "wall_height": 2.7, "wall_thickness": 0.15,
+ "rooms": [{"name": "Master bedroom", "x": 0, "y": 0, "w": 3.05, "d": 4.57}],
+ "openings": [{"kind": "door"|"window"|"opening", "wall": "h"|"v", "at": 0, "from": 0.5, "to": 1.4, "sill": 0.9, "top": 2.1}]}
+Units are metres (1 ft = 0.3048 m). Rooms are axis-aligned rectangles: x,y = min corner, w along x, d along y. Rooms must not overlap; neighbours share an edge exactly (same coordinate) so they share one wall.
+An opening sits on a room edge: wall "h" is a horizontal edge at y = at, spanning x from..to; wall "v" is a vertical edge at x = at, spanning y from..to. Keep openings inside the edge and at least 0.2 m from corners. Doors about 0.9 m wide (main door 1.0, bathroom 0.75), top 2.1. Windows 0.6-1.5 m wide, sill 0.9 (bathroom 1.5). "opening" is a doorless gap.
+Send the COMPLETE plan every time you change anything; send "plan": null while you are only asking questions.`;
+
+async function aiAsk(msgs) {
+  const p = AI.prov, key = (AI.keys[p] || '').trim(), model = (AI.models[p] || '').trim() || AI_P[p].model;
+  if (!key) throw new Error(`paste your ${AI_P[p].who} API key above first`);
+  let r, j;
+  if (p === 'claude') {
+    r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key,
+      'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model, max_tokens: 8000, system: AI_SYS, messages: msgs }) });
+    j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error?.message || `Anthropic returned ${r.status}`);
+    return j.content?.map(c => c.text || '').join('') || '';
+  }
+  r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+    body: JSON.stringify({ model, messages: [{ role: 'system', content: AI_SYS }, ...msgs], response_format: { type: 'json_object' } }) });
+  j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error?.message || `OpenAI returned ${r.status}`);
+  return j.choices?.[0]?.message?.content || '';
+}
+function aiPlan(P) {                                // model's JSON -> {rects, ops} for planBoxes; openings snap onto the nearest edge
+  const num = v => (Number.isFinite(+v) ? +v : NaN);
+  const rects = (P.rooms || []).map(r => ({ name: String(r.name || 'Room'), x0: num(r.x), y0: num(r.y), x1: num(r.x) + num(r.w), y1: num(r.y) + num(r.d) }))
+    .filter(r => [r.x0, r.y0, r.x1, r.y1].every(Number.isFinite) && r.x1 - r.x0 > .3 && r.y1 - r.y0 > .3 && r.x1 - r.x0 < 200 && r.y1 - r.y0 < 200);
+  if (!rects.length) throw new Error('the plan had no usable rooms');
+  const edges = { h: [...new Set(rects.flatMap(r => [r.y0, r.y1]))], v: [...new Set(rects.flatMap(r => [r.x0, r.x1]))] };
+  const ops = [];
+  for (const o of P.openings || []) {
+    const w = o.wall === 'v' ? 'v' : 'h', at = num(o.at), a = Math.min(num(o.from), num(o.to)), b = Math.max(num(o.from), num(o.to));
+    if (![at, a, b].every(Number.isFinite) || b - a < .3) continue;
+    const c = edges[w].reduce((best, e) => (Math.abs(e - at) < Math.abs(best - at) ? e : best), Infinity);
+    if (Math.abs(c - at) > .3) continue;
+    const kind = ['door', 'window', 'opening'].includes(o.kind) ? o.kind : 'door', top = Math.min(num(o.top) || 2.1, (num(P.wall_height) || WALL.h) - .05);
+    ops.push(kind === 'window' ? { o: w, c, a, b, kind, sill: Math.max(.05, num(o.sill) || .9), top } : { o: w, c, a, b, kind, top, leaf: kind === 'door' });
+  }
+  const h = Math.min(Math.max(num(P.wall_height) || WALL.h, 1), 20), t = Math.min(Math.max(num(P.wall_thickness) || WALL.t, .02), 1);
+  return { plan: { rects, ops }, h, t, rooms: rects };
+}
+async function aiHandle(text) {
+  CH.msgs.push({ role: 'user', content: text });
+  const wait = document.createElement('div'); wait.className = 'msg bot'; wait.textContent = `${AI.prov === 'claude' ? 'Claude' : 'ChatGPT'} is designing…`;
+  $('#chatLog').append(wait); $('#chatLog').scrollTop = 1e9; $('#chatIn').disabled = true;
+  try {
+    const raw = await aiAsk(CH.msgs);
+    CH.msgs.push({ role: 'assistant', content: raw });
+    let out; try { out = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); } catch { out = { reply: raw, plan: null }; }
+    wait.remove();
+    let note = '';
+    if (out.plan) {
+      const s = aiPlan(out.plan), label = String(out.plan.name || 'ai_layout').replace(/[^\w-]+/g, '_').slice(0, 40) || 'ai_layout';
+      if (placeModel(label, name => planXml(name, s))) { setTimeout(frameBesideChat, 500); note = `<br><small style="color:var(--mute)">Drew <b>${esc(CH.model)}</b>: ${s.rooms.length} rooms, ${s.plan.ops.length} doors/windows.</small>`; }
+    }
+    chatSay(esc(String(out.reply || 'Done.')).replace(/\n/g, '<br>') + note, (Array.isArray(out.chips) ? out.chips : []).slice(0, 3).map(String));
+  } catch (e) {
+    wait.remove(); CH.msgs.pop();
+    chatSay('Could not reach the AI: ' + esc(e.message) + (/fetch/i.test(e.message) ? ' (check your internet connection)' : ''), ['Start over']);
+  } finally { $('#chatIn').disabled = false; $('#chatIn').focus(); }
+}
+function aiUi() {
+  const p = AI.prov; $('#aiProv').value = p; $('#aiKeys').hidden = !p;
+  if (p) { $('#aiKey').value = AI.keys[p] || ''; $('#aiModel').value = AI.models[p] || AI_P[p].model; $('#aiWho').textContent = AI_P[p].who; $('#aiGet').href = AI_P[p].get; }
+}
+$('#aiProv').onchange = e => { AI.prov = e.target.value; aiSave(); aiUi(); chatStart(); };
+$('#aiKey').onchange = e => { AI.keys[AI.prov] = e.target.value.trim(); aiSave(); };
+$('#aiModel').onchange = e => { AI.models[AI.prov] = e.target.value.trim(); aiSave(); };
+aiUi();
+
 function toggleChat(open = $('#chat').hidden) {
   $('#chat').hidden = !open; $('#bChat').classList.toggle('on', open);
   if (open) { if (!CH.spec) chatStart(); setTimeout(() => $('#chatIn').focus(), 30); }
