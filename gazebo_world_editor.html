@@ -2351,6 +2351,17 @@ function aiPlan(P) {                                // model's JSON -> {rects, o
   }
   return { plan: { rects, ops }, h, t, rooms: rects, extra, nFurn: (P.furniture || []).filter(f => CAT.has('cat:' + f.item)).length };
 }
+function aiJson(raw) {                              // first complete {...} in the reply; models add code fences or stray braces
+  const i = raw.indexOf('{'); if (i < 0) return null;
+  let depth = 0, str = false, esc = false;
+  for (let k = i; k < raw.length; k++) {
+    const ch = raw[k];
+    if (str) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') str = false; continue; }
+    if (ch === '"') str = true; else if (ch === '{') depth++;
+    else if (ch === '}' && --depth === 0) { try { return JSON.parse(raw.slice(i, k + 1)); } catch { return null; } }
+  }
+  return null;
+}
 async function aiHandle(text) {
   CH.msgs.push({ role: 'user', content: text });
   const wait = document.createElement('div'); wait.className = 'msg bot'; wait.textContent = `${AI_NAME[AI.prov]} is designing…`;
@@ -2365,7 +2376,7 @@ async function aiHandle(text) {
       }
     }
     CH.msgs.push({ role: 'assistant', content: raw });
-    let out; try { out = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); } catch { out = { reply: raw, plan: null }; }
+    const out = aiJson(raw) || { reply: raw, plan: null };
     wait.remove();
     let note = '';
     if (out.plan) {
