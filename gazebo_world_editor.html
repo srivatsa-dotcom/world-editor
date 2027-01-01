@@ -2168,6 +2168,10 @@ function planXml(name, s) {
     if (b.kind !== 'glass') body += `<collision name="${tag}_${++n}_collision">${geo}</collision>`;
     body += `<visual name="${tag}_${b.kind === 'glass' ? ++n : n}">${geo}<material><ambient>${MAT[b.kind]}</ambient><diffuse>${MAT[b.kind]}</diffuse></material></visual>`;
   }
+  for (const q of s.extra || []) {                   // furniture the AI placed, moved by the same centring offset
+    const g = `<pose>${fmtList([q.p[0] - cx, q.p[1] - cy, ...q.p.slice(2)])}</pose><geometry>${q.g}</geometry>`;
+    body += `<collision name="furniture_${++n}_collision">${g}</collision><visual name="furniture_${n}">${g}<material><ambient>${q.c} 1</ambient><diffuse>${q.c} 1</diffuse></material></visual>`;
+  }
   return `<model name="${name}"><static>true</static><pose>0 0 0 0 0 0</pose><link name="walls">${body}</link></model>`;
 }
 
@@ -2272,6 +2276,15 @@ const AI_P = {
 const AI = { prov: '', keys: {}, models: {} }, AI_NAME = { claude: 'Claude', openai: 'ChatGPT', gemini: 'Gemini' };
 try { Object.assign(AI, JSON.parse(localStorage.getItem('gwe.ai') || '{}')); } catch {}
 const aiSave = () => { try { localStorage.setItem('gwe.ai', JSON.stringify(AI)); } catch {} };
+function catFoot(it) {                               // rough x*y size of a built-in item from its parts
+  let x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+  for (const q of it.parts) {
+    const b = q.g.match(/<size>([\d.]+) ([\d.]+)/), r = q.g.match(/<radius>([\d.]+)/), hx = b ? b[1] / 2 : +r[1], hy = b ? b[2] / 2 : +r[1];
+    const sw = Math.abs(Math.sin(q.p[5])) > .7;   // part turned 90°
+    x0 = Math.min(x0, q.p[0] - (sw ? hy : hx)); x1 = Math.max(x1, q.p[0] + (sw ? hy : hx)); y0 = Math.min(y0, q.p[1] - (sw ? hx : hy)); y1 = Math.max(y1, q.p[1] + (sw ? hx : hy));
+  }
+  return [x1 - x0, y1 - y0];
+}
 const AI_SYS = `You design indoor environments (homes, offices, hospitals, labs, warehouses...) as wall floor plans for a Gazebo robot simulator.
 Talk with the user like an architect: ask short questions when something important is missing (type of place, rooms, sizes), otherwise design it. Be creative and practical: sensible room adjacency, corridors wide enough for a robot (>= 1.2 m), doors on every room, windows on outer walls.
 ALWAYS answer with ONE JSON object only, no markdown:
@@ -2281,7 +2294,10 @@ PLAN = {"name": "snake_case_name", "wall_height": 2.7, "wall_thickness": 0.15,
  "openings": [{"kind": "door"|"window"|"opening", "wall": "h"|"v", "at": 0, "from": 0.5, "to": 1.4, "sill": 0.9, "top": 2.1}]}
 Units are metres (1 ft = 0.3048 m). Rooms are axis-aligned rectangles: x,y = min corner, w along x, d along y. Rooms must not overlap; neighbours share an edge exactly (same coordinate) so they share one wall.
 An opening sits on a room edge: wall "h" is a horizontal edge at y = at, spanning x from..to; wall "v" is a vertical edge at x = at, spanning y from..to. Keep openings inside the edge and at least 0.2 m from corners. Doors about 0.9 m wide (main door 1.0, bathroom 0.75), top 2.1. Windows 0.6-1.5 m wide, sill 0.9 (bathroom 1.5). "opening" is a doorless gap.
-Send the COMPLETE plan every time you change anything; send "plan": null while you are only asking questions.`;
+Glass walls (glass cabins, glass partitions, glass fronts): use a "window" with sill 0.05 and top 2.4 spanning most of that edge, leaving room for the door.
+FURNITURE: PLAN may also have "furniture": [{"item": "desk", "x": 1.2, "y": 0.8, "yaw": 0}] placed at the item's centre on the floor, yaw in radians (0 = as listed, the item's back/"front" faces -y). ALWAYS furnish every room realistically (desks + office chairs in cabins, meeting table in meeting rooms, tables + chairs in cafeterias, beds in bedrooms...) unless the user says no furniture. Keep items inside their room, 0.1 m clear of walls, not blocking doors, and leave robot paths >= 0.9 m. Use ONLY these items (key: name, footprint x*y metres):
+${[...CAT.values()].map(it => `${it.key}: ${it.name}, ${catFoot(it).map(v => v.toFixed(2)).join('*')}`).join('\n')}
+Send the COMPLETE plan (rooms, openings and furniture) every time you change anything; send "plan": null while you are only asking questions.`;
 
 async function aiAsk(msgs) {
   const p = AI.prov, key = (AI.keys[p] || '').trim(), model = (AI.models[p] || '').trim() || AI_P[p].model;
@@ -2326,7 +2342,14 @@ function aiPlan(P) {                                // model's JSON -> {rects, o
     ops.push(kind === 'window' ? { o: w, c, a, b, kind, sill: Math.max(.05, num(o.sill) || .9), top } : { o: w, c, a, b, kind, top, leaf: kind === 'door' });
   }
   const h = Math.min(Math.max(num(P.wall_height) || WALL.h, 1), 20), t = Math.min(Math.max(num(P.wall_thickness) || WALL.t, .02), 1);
-  return { plan: { rects, ops }, h, t, rooms: rects };
+  const extra = [];
+  for (const f of (P.furniture || []).slice(0, 400)) {
+    const it = CAT.get('cat:' + f.item), x = num(f.x), y = num(f.y), Y = num(f.yaw) || 0;
+    if (!it || !Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const c = Math.cos(Y), sn = Math.sin(Y);      // rotate the item about z: positions turn, part yaw adds up
+    for (const q of it.parts) extra.push({ g: q.g, c: q.c, p: [x + q.p[0] * c - q.p[1] * sn, y + q.p[0] * sn + q.p[1] * c, q.p[2], q.p[3], q.p[4], q.p[5] + Y] });
+  }
+  return { plan: { rects, ops }, h, t, rooms: rects, extra, nFurn: (P.furniture || []).filter(f => CAT.has('cat:' + f.item)).length };
 }
 async function aiHandle(text) {
   CH.msgs.push({ role: 'user', content: text });
@@ -2347,7 +2370,7 @@ async function aiHandle(text) {
     let note = '';
     if (out.plan) {
       const s = aiPlan(out.plan), label = String(out.plan.name || 'ai_layout').replace(/[^\w-]+/g, '_').slice(0, 40) || 'ai_layout';
-      if (placeModel(label, name => planXml(name, s))) { setTimeout(frameBesideChat, 500); note = `<br><small style="color:var(--mute)">Drew <b>${esc(CH.model)}</b>: ${s.rooms.length} rooms, ${s.plan.ops.length} doors/windows.</small>`; }
+      if (placeModel(label, name => planXml(name, s))) { setTimeout(frameBesideChat, 500); note = `<br><small style="color:var(--mute)">Drew <b>${esc(CH.model)}</b>: ${s.rooms.length} rooms, ${s.plan.ops.length} doors/windows, ${s.nFurn} pieces of furniture.</small>`; }
     }
     chatSay(esc(String(out.reply || 'Done.')).replace(/\n/g, '<br>') + note, (Array.isArray(out.chips) ? out.chips : []).slice(0, 3).map(String));
   } catch (e) {
