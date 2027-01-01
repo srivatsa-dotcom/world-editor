@@ -337,7 +337,7 @@ body.walling #view canvas{cursor:crosshair}
   <div id="toast" role="status"></div>
   <section id="chat" hidden aria-label="Room builder">
    <header><div><b>Room builder</b><small>Describe the rooms, I draw the walls</small></div><button class="icon ghost" id="chatClose" title="Close" aria-label="Close room builder"><svg class="i" style="transform:rotate(45deg)"><use href="#i-plus"/></svg></button></header>
-   <div id="aiBar"><label for="aiProv">Designer</label><select id="aiProv"><option value="">Built-in (free)</option><option value="claude">Claude</option><option value="openai">ChatGPT</option></select>
+   <div id="aiBar"><label for="aiProv">Designer</label><select id="aiProv"><option value="">Built-in (free)</option><option value="claude">Claude</option><option value="openai">ChatGPT</option><option value="gemini">Gemini (free tier)</option></select>
     <span id="aiKeys" hidden><input id="aiKey" type="password" placeholder="Paste your API key" autocomplete="off" aria-label="API key"><input id="aiModel" aria-label="Model" style="flex:0 1 120px"><span class="note">Your key stays in this browser and is sent only to <span id="aiWho"></span>. <a id="aiGet" target="_blank" rel="noopener">Get a key</a></span></span></div>
    <div id="chatLog" role="log" aria-live="polite"></div>
    <div id="chatChips"></div>
@@ -2180,7 +2180,7 @@ function chatSay(text, chips = []) {
 function chatUser(text) { const d = document.createElement('div'); d.className = 'msg me'; d.textContent = text; $('#chatLog').append(d); $('#chatLog').scrollTop = 1e9; }
 function chatStart() {
   CH.step = 'type'; CH.spec = newSpec(); CH.model = null; CH.msgs = []; $('#chatLog').innerHTML = '';
-  if (AI.prov) return chatSay(`${AI.prov === 'claude' ? 'Claude' : 'ChatGPT'} is your designer now. Describe the place in your own words: rooms, sizes, style, anything. It can also change the layout afterwards.`, ['A 3BHK home with a big living room', 'An office with 6 cabins and a meeting room', 'A hospital ward for a delivery robot']);
+  if (AI.prov) return chatSay(`${AI_NAME[AI.prov]} is your designer now. Describe the place in your own words: rooms, sizes, style, anything. It can also change the layout afterwards.`, ['A 3BHK home with a big living room', 'An office with 6 cabins and a meeting room', 'A hospital ward for a delivery robot']);
   chatSay('Hi! Describe the place you want and I will draw its walls. What kind of environment is it?', ['A home', 'An office', 'Classrooms', 'A hospital ward']);
 }
 const YES = /^(y|yes|yeah|yep|sure|ok|okay|haan?|ji|go|build|do it|correct|right)\b/, NO = /^(n|no|nope|nah|not)\b/;
@@ -2267,8 +2267,9 @@ function chatHandle(text) {
 const AI_P = {
   claude: { who: 'Anthropic', get: 'https://console.anthropic.com/settings/keys', model: 'claude-sonnet-5-5' },
   openai: { who: 'OpenAI', get: 'https://platform.openai.com/api-keys', model: 'chat-latest' },
+  gemini: { who: 'Google', get: 'https://aistudio.google.com/apikey', model: 'gemini-3.8-flash' },
 };
-const AI = { prov: '', keys: {}, models: {} };
+const AI = { prov: '', keys: {}, models: {} }, AI_NAME = { claude: 'Claude', openai: 'ChatGPT', gemini: 'Gemini' };
 try { Object.assign(AI, JSON.parse(localStorage.getItem('gwe.ai') || '{}')); } catch {}
 const aiSave = () => { try { localStorage.setItem('gwe.ai', JSON.stringify(AI)); } catch {} };
 const AI_SYS = `You design indoor environments (homes, offices, hospitals, labs, warehouses...) as wall floor plans for a Gazebo robot simulator.
@@ -2293,6 +2294,15 @@ async function aiAsk(msgs) {
     j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error?.message || `Anthropic returned ${r.status}`);
     return j.content?.map(c => c.text || '').join('') || '';
+  }
+  if (p === 'gemini') {
+    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: AI_SYS }] }, generationConfig: { responseMimeType: 'application/json' },
+        contents: msgs.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) }) });
+    j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error?.message || `Google returned ${r.status}`);
+    return j.candidates?.[0]?.content?.parts?.map(x => x.text || '').join('') || '';
   }
   r = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
     body: JSON.stringify({ model, messages: [{ role: 'system', content: AI_SYS }, ...msgs], response_format: { type: 'json_object' } }) });
@@ -2320,7 +2330,7 @@ function aiPlan(P) {                                // model's JSON -> {rects, o
 }
 async function aiHandle(text) {
   CH.msgs.push({ role: 'user', content: text });
-  const wait = document.createElement('div'); wait.className = 'msg bot'; wait.textContent = `${AI.prov === 'claude' ? 'Claude' : 'ChatGPT'} is designing…`;
+  const wait = document.createElement('div'); wait.className = 'msg bot'; wait.textContent = `${AI_NAME[AI.prov]} is designing…`;
   $('#chatLog').append(wait); $('#chatLog').scrollTop = 1e9; $('#chatIn').disabled = true;
   try {
     const raw = await aiAsk(CH.msgs);
